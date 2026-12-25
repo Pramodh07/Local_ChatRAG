@@ -35,8 +35,9 @@ export type RetrievalRepository = {
 };
 
 /**
- * Durable ingestion operations. Every method takes the verified owner and the
- * Supabase adapter also filters by `owner_id`; RLS remains defense in depth.
+ * Durable ingestion operations. Methods that accept a verified owner filter
+ * by `owner_id`; worker RPCs enforce ownership in SQL and RLS remains defense
+ * in depth.
  */
 export type RagRepository = RetrievalRepository & {
   findIngestionByChecksum(
@@ -51,7 +52,7 @@ export type RagRepository = RetrievalRepository & {
     workerId: string,
     limit: number,
   ): Promise<ClaimedIngestionJob[]>;
-  beginAttempt(ownerId: string, jobId: string): Promise<IngestionAttempt>;
+  beginAttempt(jobId: string): Promise<IngestionAttempt>;
   // Ownership is enforced by RLS and by owner-checked RPCs, so methods that do
   // not actually use an ownerId do not accept one.
   insertChunks(chunks: IngestionChunkInsert[]): Promise<void>;
@@ -197,7 +198,7 @@ export function createSupabaseRagRepository(
       }));
     },
 
-    async beginAttempt(ownerId, jobId) {
+    async beginAttempt(jobId) {
       const { data, error } = await supabase.rpc("begin_ingestion_attempt", {
         p_job_id: jobId,
       });

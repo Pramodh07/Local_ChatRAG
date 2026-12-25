@@ -228,7 +228,7 @@ describe("row level security", () => {
           `select id, title from public.conversations order by updated_at_ms`,
         );
         const messages = await scoped.query<{ content: string }>(
-          `select content from public.messages order by sequence`,
+          `select content from public.messages order by created_at_ms, id`,
         );
         return { conversations, messages };
       });
@@ -336,7 +336,7 @@ describe("row level security", () => {
         const messages = await scoped.query<{ content: string }>(
           `select content from public.messages
            where conversation_id = $1
-           order by sequence, created_at_ms, id`,
+           order by created_at_ms, id`,
           [TEST_CONVERSATIONS.alice],
         );
         return { result, conversations, messages };

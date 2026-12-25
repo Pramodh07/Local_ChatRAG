@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { FileText, Quote, X } from "@/modules/shared/components/icons";
+import { isDesktopViewport, subscribeToDesktopViewport } from "@/modules/shared/lib/viewport";
 import type { Citation } from "@/modules/chat/types";
 
 type SourcePanelProps = {
@@ -19,6 +20,12 @@ export function SourcePanel({ citations, onClose }: SourcePanelProps) {
   const panelRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   const isOpen = citations.length > 0;
+  const isDesktop = useSyncExternalStore(
+    subscribeToDesktopViewport,
+    isDesktopViewport,
+    () => false,
+  );
+  const isOverlay = !isDesktop;
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -28,15 +35,17 @@ export function SourcePanel({ citations, onClose }: SourcePanelProps) {
     if (!isOpen) return;
 
     const previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    panelRef.current?.focus();
+      isOverlay && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (isOverlay) panelRef.current?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         onCloseRef.current();
         return;
       }
-      if (event.key !== "Tab") return;
+      if (!isOverlay || event.key !== "Tab") return;
 
       // Lightweight focus containment: keep keyboard users inside the dialog
       // while it is open, without adding a native <dialog> or changing layout.
@@ -66,24 +75,24 @@ export function SourcePanel({ citations, onClose }: SourcePanelProps) {
       document.removeEventListener("keydown", handleKeyDown);
       previouslyFocused?.focus();
     };
-  }, [isOpen]);
+  }, [isOpen, isOverlay]);
 
   if (!isOpen) return null;
 
   return (
     <>
       <div
-        className="animate-overlay fixed inset-0 z-30 bg-[color-mix(in_srgb,var(--ink)_24%,transparent)] xl:hidden"
+        className="animate-overlay fixed inset-0 z-30 bg-[color-mix(in_srgb,var(--ink)_24%,transparent)] lg:hidden"
         onClick={onClose}
         aria-hidden="true"
       />
       <aside
         ref={panelRef}
-        role="dialog"
-        aria-modal="true"
+        role={isOverlay ? "dialog" : "complementary"}
+        aria-modal={isOverlay ? true : undefined}
         aria-label="Sources for the latest answer"
         tabIndex={-1}
-        className="fixed inset-y-0 right-0 z-40 flex w-[min(360px,88vw)] flex-col border-l border-line bg-surface-solid xl:static xl:z-auto xl:w-[360px] xl:shrink-0 max-md:inset-x-0 max-md:inset-y-auto max-md:bottom-0 max-md:h-[70dvh] max-md:w-full max-md:rounded-t-[var(--radius-container)] max-md:border-l-0 max-md:border-t"
+        className="fixed inset-y-0 right-0 z-40 flex w-[min(360px,88vw)] flex-col border-l border-line bg-surface-solid lg:static lg:z-auto lg:w-[360px] lg:shrink-0 max-md:inset-x-0 max-md:inset-y-auto max-md:bottom-0 max-md:h-[70dvh] max-md:w-full max-md:rounded-t-[var(--radius-container)] max-md:border-l-0 max-md:border-t"
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
           <div className="flex items-center gap-2">

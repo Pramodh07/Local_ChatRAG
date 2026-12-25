@@ -273,11 +273,14 @@ pnpm audit --prod   # exit 0, no known vulnerabilities (2026-11-25)
 
 `pnpm build`, `pnpm test:db`, and `pnpm check` were not re-run in Phase 2; their Phase 1 results still apply because `typecheck` (a prerequisite) is unchanged.
 
-## Appendix B — Remediation status (2026-11-27)
+## Appendix B — Remediation status (2026-11-27; updated 2026-12-25)
 
 Verified with `pnpm verify:agent`: **PASS 5/5** (typecheck, lint, generated-type check,
-tests, build), **259 tests passed / 0 failed across 99 files** (`.agent-logs/2026-11-27T11-01-19-409Z`).
+tests, build), **259 tests passed / 0 failed across 99 suites** (`.agent-logs/2026-11-27T11-01-19-409Z`).
 The §2 baselines are historical; the repository is green as of this date.
+
+Re-verified on 2026-12-25: **PASS 5/5**, **282 tests passed / 0 failed across 47 files**
+(`.agent-logs/2026-12-25T06-57-51-285Z`). The findings below reflect that state.
 
 | ID | Status | Evidence |
 |---|---|---|
@@ -286,23 +289,23 @@ The §2 baselines are historical; the repository is green as of this date.
 | P03 | **Fixed** | Type generator includes functions executable by `authenticated` **or** `service_role`; migration `0010` revokes `authenticated` from worker RPCs; types regenerate cleanly. |
 | P04 | **Fixed** | `save-outbox.ts` persists failed writes with idempotent replay, a 10s retry loop, and `pagehide`/`keepalive` flush; the UI keeps an unsaved state until acknowledged. |
 | P05 | **Fixed** | Client diffs by reference and `conversation-diff.ts` is O(messages); no per-conversation deep stringify/flatMap. |
-| P06 | **Fixed** | `SourcePanel` uses `role="dialog"` + `aria-modal`, Escape handling, focus trap, and focus return; backdrop is a labelled close control. |
+| P06 | **Fixed** | `SourcePanel` is a `role="dialog"` + `aria-modal` overlay on mobile with Escape handling, focus trap, and focus return; from the shared `lg` (1024px) desktop breakpoint it docks as a non-modal `complementary` panel. Backdrop is a labelled close control. Covered by `tests/components/source-panel.test.tsx` and `chat-a11y.test.tsx`. |
 | P07 | **Fixed** | Transcript is out of the live region; one visually hidden `role="status"` announces short status text. Covered by `tests/components/chat-a11y.test.tsx`. |
 | P08 | **Partially fixed** | `runCompletion` is shared by submit and regenerate (request building, streaming, error mapping). The two wrappers remain separate, so some behavior still lives twice. |
-| P09 | **Fixed** | `eslint-plugin-react-hooks` added; `rules-of-hooks` and `exhaustive-deps` are errors. Flagged `chat-workspace` dependencies fixed. The aggressive v7 `set-state-in-effect` rule is deliberately not enabled. |
+| P09 | **Fixed** | `eslint-plugin-react-hooks` added; `rules-of-hooks` and `exhaustive-deps` are errors. Flagged `chat-workspace` dependencies fixed; Dialog and SourcePanel use stable close refs. The aggressive v7 `set-state-in-effect` rule is deliberately not enabled. |
 | P10 | **Partially fixed** | Migration `0011` adds service-role-only `renew_ingestion_lease(uuid)`; the worker renews every 15s during extraction/embedding so long jobs are not reclaimed. Throughput is still one job per invocation/minute. |
-| P11 | **Fixed** | Migration `0012` self-applies the every-minute pg_cron + pg_net schedule when both Vault secrets and extensions exist; the manual SQL file remains a fallback. |
+| P11 | **Fixed** | Migration `0013` is the effective every-minute pg_cron + pg_net schedule guard (0012's grouped count guard never matched). It installs the job only when both Vault secrets and extensions exist at migration time; because README setup applies migrations before creating the secrets, run `supabase/schedules/ingestion-worker.sql` after creating them (idempotent manual fallback). |
 | P12 | **Fixed** | Bucket name is fixed to `document-uploads` (`documentBucketName()`); the `SUPABASE_DOCUMENT_BUCKET` override and README entry were removed; `0010` forces the bucket private. |
 | P13 | **Fixed** | Conversation and message ids are UUID-validated before reaching Postgres; route tests cover non-UUID input. |
 | P14 | **Fixed** | Invalid rows are skipped and logged instead of failing the whole list. |
 | P15 | **Fixed** | Product decision: server env keys only. Upload no longer accepts a user key; the worker and chat both use server keys. |
-| P16 | **Fixed** | jsdom + React Testing Library added; `.test.tsx` included; component tests cover chat accessibility and the provider connection card. |
+| P16 | **Fixed** | jsdom + React Testing Library added; `.test.tsx` included; component tests cover chat accessibility, chat workspace, dialog focus return, source panel modes/focus return, and the provider connection card. |
 | P17 | **Partially fixed** | Explicit `service_role` grants moved into migration `0010`; `tests/db/harness.ts` documents the PGlite-vs-hosted fidelity gap. Storage/pg_cron/Vault/PostgREST are still not emulated. |
 | P18 | **Fixed** | `extractCitedSources` returns `[]` when the model cites nothing; only the abstention path keeps the empty-source message. |
 | P19 | **Fixed** | `listDocuments` uses a bounded/lateral latest-job read instead of loading every historical job. |
-| P20 | **Fixed** | Unused `ownerId` parameters removed from `RagRepository`, `ingestion-service`, and `document-service` call chains. |
+| P20 | **Fixed** | Unused input parameters removed: `UploadDocumentInput.apiKey`, `RagRepository.beginAttempt` owner arg, and unused `ownerId` parameters across `RagRepository`, `ingestion-service`, and `document-service` call chains. |
 | P21 | **Fixed** | `DOCUMENT_STATUSES`/`JOB_STATUSES` are imported from `ingestion-types.ts`; no duplicate status sets. |
-| P22 | **Fixed** | Message ordering uses `created_at_ms, id` in both repositories and SQL; `sequence` is no longer relied on for ordering. |
+| P22 | **Fixed** | Message ordering uses `created_at_ms, id` in both repositories, SQL, and RLS tests; `sequence` is no longer relied on for ordering. |
 | P23 | **Fixed** | `EMPTY_CONVERSATION` guard prevents a crash when the active list is transiently empty. |
 | P24 | **Fixed** | Hardcoded dev origin removed; `poweredByHeader: false`. |
 | P25 | **Fixed** | `@types/node` bumped to `^24.19.4`. |

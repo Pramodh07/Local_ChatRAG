@@ -166,7 +166,7 @@ See [Run the ingestion worker](#6-run-the-ingestion-worker) for scheduling.
 
 ### Install and run
 
-Run these commands from the `web/` project directory.
+Run these commands from the repository root.
 
 ```powershell
 pnpm install
@@ -192,8 +192,13 @@ docker compose ps
 Open [http://localhost:3000](http://localhost:3000). The default Compose configuration
 uses local authentication and persistent Docker volumes for dependencies, build output,
 and `.local-data`. An optional `.env.local` file is passed into the container; add a
-server-side provider key there to enable chat. Ollama running on the host is reachable
-at `http://host.docker.internal:11434` by default.
+server-side provider key there to enable chat. The example environment selects local
+authentication. Create a local account, then configure a provider and model under
+**Account → Models**.
+
+Ollama defaults to `http://localhost:11434`, which points at the container itself. If
+Ollama runs on your host, set `OLLAMA_BASE_URL=http://host.docker.internal:11434` in
+`.env.local`.
 
 Stop the app without deleting local data:
 
@@ -203,10 +208,6 @@ docker compose down
 
 To delete the app's local database and dependency/build volumes as well, run
 `docker compose down --volumes`.
-
-Open [http://localhost:3000](http://localhost:3000). The example environment selects
-local authentication. Create a local account, then configure a provider and model under
-**Account → Models**.
 
 Local chat requires a configured model provider; see
 [Provider credentials](#provider-credentials). For document upload and RAG, complete
@@ -250,7 +251,9 @@ no credentials are involved).
 | Google Gemini | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Either variable is accepted |
 | Ollama | None required | Run Ollama, pull a model (for example, `ollama pull gemma4`), and keep the service running |
 
-Ollama defaults to `http://localhost:11434`; set `OLLAMA_BASE_URL` to override it.
+Ollama defaults to `http://localhost:11434`; set `OLLAMA_BASE_URL` to override it. When
+running through Docker Compose with Ollama on the host, use
+`http://host.docker.internal:11434` (see [Run with Docker](#run-with-docker)).
 
 In deployments, serve Atlas over HTTPS. Keep the server environment free of browser
 exposure: never prefix a key variable with `NEXT_PUBLIC_`, since Next.js embeds public
@@ -306,8 +309,8 @@ Apply the migrations in order. They are idempotent where practical, but order ma
 | [`0009_incremental_chat_and_worker.sql`](./supabase/migrations/0009_incremental_chat_and_worker.sql) | Incremental conversation upserts and service-role worker grants |
 | [`0010_worker_grants_and_bucket_privacy.sql`](./supabase/migrations/0010_worker_grants_and_bucket_privacy.sql) | Explicit service-role table grants, service-role-only worker RPCs, private upload bucket |
 | [`0011_ingestion_lease_heartbeat.sql`](./supabase/migrations/0011_ingestion_lease_heartbeat.sql) | Service-role lease renewal RPC for long-running jobs |
-| [`0012_ingestion_worker_schedule.sql`](./supabase/migrations/0012_ingestion_worker_schedule.sql) | Self-applies the pg_cron schedule when Vault secrets are configured |
-| [`0013_ingestion_worker_schedule_fix.sql`](./supabase/migrations/0013_ingestion_worker_schedule_fix.sql) | Corrected append-only schedule guard that requires both Vault secrets independently |
+| [`0012_ingestion_worker_schedule.sql`](./supabase/migrations/0012_ingestion_worker_schedule.sql) | Original pg_cron schedule attempt; its guard never matched, so 0013 supersedes it |
+| [`0013_ingestion_worker_schedule_fix.sql`](./supabase/migrations/0013_ingestion_worker_schedule_fix.sql) | Effective schedule guard: installs the job only when both Vault secrets exist independently at migration time |
 
 Choose one of these methods:
 
@@ -320,8 +323,10 @@ Choose one of these methods:
   ```
 
 - **GitHub Actions:** `.github/workflows/migrations.yml` applies migrations to the
-  `staging` environment and then `production` on pushes to `main`, using
-  `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, and `SUPABASE_PROJECT_REF`.
+  `staging` environment on pushes to `main`. Production runs only through a manual
+  `workflow_dispatch` with `deploy_production` enabled and the `production` environment's
+  approval. Both use `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, and
+  `SUPABASE_PROJECT_REF`.
 
 > [!NOTE]
 > If `0001` is already applied and `public.documents` contains rows, assign each
@@ -375,11 +380,13 @@ embedding, and cleanup. Without a running worker, documents remain queued.
      `https://your-app.example.com/api/internal/ingestion-worker`
    - `atlas_ingestion_worker_secret` — the same value as
      `ATLAS_INGESTION_WORKER_SECRET`
-3. Migration `0012` schedules one invocation per minute automatically once both Vault
-   secrets exist (and `pg_cron`/`pg_net` are available). If your project cannot enable
-   those extensions during migrations, run
+3. Migration `0013` installs the every-minute `atlas-ingestion-worker` schedule only
+   when both Vault secrets (and `pg_cron`/`pg_net`) exist when the migration runs.
+   Because these secrets are normally created after migrations (steps 2 and 6 above), run
    [`supabase/schedules/ingestion-worker.sql`](./supabase/schedules/ingestion-worker.sql)
-   in the SQL Editor instead.
+   in the SQL Editor after creating them to install or refresh the schedule. The script
+   is safe to re-run and also covers projects that cannot enable the extensions during
+   migrations.
 
 ### 7. Verify the setup
 
@@ -514,7 +521,7 @@ retention, backups, and account deletion/export. See
 | Chat rate limit | 20 requests per account per minute |
 | Upload rate limit | 5 uploads per account per hour |
 | Worker invocation | One job per run, 60-second function budget, 15-second lease renewal |
-| Worker schedule | Once per minute (self-applied by migration `0012`; manual fallback in `supabase/schedules/`) |
+| Worker schedule | Once per minute (self-applied by migration `0013` when both Vault secrets exist at migration time; otherwise run `supabase/schedules/ingestion-worker.sql` after creating them) |
 
 ## Known limitations
 
@@ -539,7 +546,7 @@ retention, backups, and account deletion/export. See
 
 ## Project status
 
-Atlas is pre-release. The automated checks are green as of 2026-11-27; the remaining
+Atlas is pre-release. The automated checks are green as of 2026-12-25; the remaining
 work is product and operational hardening rather than a broken build.
 
 | Check | Result |
@@ -547,14 +554,14 @@ work is product and operational hardening rather than a broken build.
 | `pnpm typecheck` | Pass |
 | `pnpm lint` | Pass |
 | `pnpm db:types:check` | Pass — types regenerated from migrations 0001–0013 |
-| `pnpm test` | Pass — 259 tests |
+| `pnpm test` | Pass — 282 tests |
 | `pnpm build` | Pass |
 | `pnpm audit --prod` | Pass — no known vulnerabilities at 2026-11-25 |
 
 The dated reports in [`audits/`](./audits/) contain the original findings and severity,
-plus a 2026-11-27 remediation appendix with the current status of every finding. Most
-Phase 1 and Phase 2 findings are fixed; account deletion/export is deferred, Git
-initialization is blocked, and a few items are intentionally partial (worker throughput,
+plus remediation appendices (updated 2026-12-25) with the current status of every
+finding. Most Phase 1 and Phase 2 findings are fixed; account deletion/export is
+deferred, and a few items are intentionally partial (worker throughput,
 `chat-workspace` split, hosted-Supabase test fidelity). Treat the original findings as
 historical context, not a current defect list.
 

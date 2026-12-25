@@ -97,7 +97,7 @@ describe("chat service - local models", () => {
   it("converts provider configuration errors into a 503", async () => {
     const dependencies = createDependencies();
     dependencies.generateLocalAnswer.mockRejectedValue(
-      new Error("Set OPENAI_API_KEY in your web/.env.local file."),
+      new Error("Set OPENAI_API_KEY in your .env.local file."),
     );
     const service = createChatService(dependencies);
 

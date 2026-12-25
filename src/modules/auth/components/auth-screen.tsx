@@ -68,6 +68,11 @@ export function AuthScreen({ authProvider }: { authProvider: AuthProvider }) {
         : null
     : null;
   const nameError = nameTouched && !nameIsValid ? "Name is required." : null;
+  // Keep the requirements mounted after the password field has been touched so
+  // that blurring it (for example, while pressing the submit button) does not
+  // remove the list and shift the button out from under the pointer.
+  const showPasswordRequirements =
+    mode === "sign-up" && (passwordFocused || passwordTouched);
 
   useEffect(() => {
     const savedTheme = getDocumentTheme();
@@ -324,7 +329,7 @@ export function AuthScreen({ authProvider }: { authProvider: AuthProvider }) {
                     invalid={Boolean(passwordError)}
                     className="pr-11"
                     aria-describedby={
-                      mode === "sign-up" && passwordFocused
+                      showPasswordRequirements
                         ? passwordError
                           ? "password-requirements auth-password-error"
                           : "password-requirements"
@@ -343,7 +348,7 @@ export function AuthScreen({ authProvider }: { authProvider: AuthProvider }) {
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 </div>
-                {mode === "sign-up" && passwordFocused && (
+                {showPasswordRequirements && (
                   <PasswordRequirements
                     id="password-requirements"
                     password={password}

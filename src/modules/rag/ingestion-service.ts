@@ -59,7 +59,6 @@ export type UploadDocumentInput = {
   file: File;
   ownerId: string;
   supabase: SupabaseClient<Database>;
-  apiKey?: string;
   chunkSize?: number;
 };
 
@@ -122,7 +121,6 @@ export function createIngestionService(
     file,
     ownerId,
     supabase,
-    apiKey: _apiKey,
     chunkSize = DEFAULT_DOCUMENT_CHUNK_SIZE,
   }: UploadDocumentInput): Promise<UploadJobResponse> {
     const name = cleanFileName(file.name);
@@ -195,7 +193,6 @@ export function createIngestionService(
   }
 
   async function processOne(
-    ownerId: string,
     repository: RagRepository,
     storage: ObjectStorage,
     embeddings: EmbeddingBatchClient,
@@ -203,7 +200,7 @@ export function createIngestionService(
   ): Promise<"succeeded" | "failed" | "retried"> {
     let attempt: IngestionAttempt;
     try {
-      attempt = await repository.beginAttempt(ownerId, job.jobId);
+      attempt = await repository.beginAttempt(job.jobId);
     } catch (error) {
       console.error(`Ingestion job ${job.jobId} could not be started:`, error);
       return "failed";
@@ -338,7 +335,7 @@ export function createIngestionService(
       let retried = 0;
 
       for (const job of jobs) {
-        const outcome = await processOne(job.ownerId, repository, storage, embeddings, job);
+        const outcome = await processOne(repository, storage, embeddings, job);
         if (outcome === "succeeded") succeeded += 1;
         else if (outcome === "failed") failed += 1;
         else retried += 1;

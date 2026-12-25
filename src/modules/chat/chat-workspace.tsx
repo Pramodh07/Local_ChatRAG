@@ -32,6 +32,7 @@ import { applyTheme, getStoredTheme, isTheme, type Theme } from "@/modules/share
 import { createId } from "@/modules/shared/lib/utils";
 import { getStoredChatRuntimeSettings } from "@/modules/chat/runtime-settings";
 import { createLineParser } from "@/modules/chat/stream-parser";
+import { isDesktopViewport } from "@/modules/shared/lib/viewport";
 import {
   addToOutbox,
   readOutbox,
@@ -52,10 +53,6 @@ function createConversation(): Conversation {
     messages: [],
     updatedAt: Date.now(),
   };
-}
-
-function isDesktopViewport() {
-  return typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches;
 }
 
 export function ChatWorkspace({

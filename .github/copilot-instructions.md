@@ -28,7 +28,8 @@ passes.
 
 - **Provider keys are server env only.** Never put a key in `NEXT_PUBLIC_*`, browser
   storage, or a request header. `OPENAI_API_KEY` is also required for embeddings.
-- **Migrations are append-only.** `0001`–`0012` may already be applied. Add a new
+- **Migrations are append-only.** `0001`–`0013` may already be applied (0013 is the
+  effective ingestion-worker schedule guard). Add a new
   `supabase/migrations/00NN_*.sql`; do not edit old migrations. Then run `pnpm db:types`
   and commit the regenerated `database.generated.ts`.
 - **Worker RPCs are `service_role`-only.** The type generator intentionally includes
@@ -43,7 +44,9 @@ passes.
   commands, migrations, or the test count change. Do not rewrite the audit bodies;
   append or update their remediation appendix.
 - **Accessibility:** keep the transcript out of `aria-live`; use the short `role="status"`
-  announcement. Dialogs need `role="dialog"`, `aria-modal`, Escape, and focus return.
+  announcement. Modal dialogs (and the mobile/overlay SourcePanel) need `role="dialog"`,
+  `aria-modal`, Escape, focus trap, and focus return; the desktop SourcePanel is a
+  non-modal `complementary` panel.
 
 ## Where to look
 

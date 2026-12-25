@@ -7,6 +7,15 @@ import type { PGlite } from "@electric-sql/pglite";
 import { getDatabaseProvider } from "@/modules/shared/config/providers";
 
 const STORE_DIRECTORY = path.join(process.cwd(), ".local-data");
+const STORE_QUEUES_KEY = Symbol.for("atlas.json-store.queues");
+
+type QueueRegistry = Map<string, Promise<void>>;
+
+function storeQueues(): QueueRegistry {
+  const holder = globalThis as typeof globalThis & { [STORE_QUEUES_KEY]?: QueueRegistry };
+  holder[STORE_QUEUES_KEY] ??= new Map();
+  return holder[STORE_QUEUES_KEY];
+}
 
 export type StoreMutation<T> = {
   result: T;
@@ -36,9 +45,16 @@ export function createJsonStore<T>({
   backend = "auto",
   database,
 }: JsonStoreOptions<T>) {
+  // Every module instance (route handlers, server components, and other server
+  // bundles) reads the JSON file from disk instead of holding a private copy.
+  // A bundle-local cache goes stale as soon as a different bundle writes to the
+  // same file, which broke local-mode sign-up followed by a page refresh.
+  // Mutations are serialised through a process-wide queue per file.
+  function queues(): QueueRegistry {
+    return storeQueues();
+  }
+
   const storePath = path.join(STORE_DIRECTORY, fileName);
-  let queue: Promise<void> = Promise.resolve();
-  let cachedJson: T | null = null;
 
   function usesPostgres(): boolean {
     if (backend === "json") return false;
@@ -55,18 +71,12 @@ export function createJsonStore<T>({
   }
 
   async function readJson(): Promise<T> {
-    if (cachedJson !== null) {
-      return structuredClone(cachedJson);
-    }
-
     let contents: string;
     try {
       contents = await readFile(storePath, "utf8");
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-        const empty = createEmpty();
-        cachedJson = structuredClone(empty);
-        return empty;
+        return createEmpty();
       }
       throw error;
     }
@@ -78,7 +88,6 @@ export function createJsonStore<T>({
       throw new Error(invalidJsonMessage, { cause: error });
     }
     if (!validate(parsed)) throw new Error(unsupportedFormatMessage);
-    cachedJson = structuredClone(parsed);
     return parsed;
   }
 
@@ -91,7 +100,6 @@ export function createJsonStore<T>({
       mode: 0o600,
     });
     await rename(temporaryPath, storePath);
-    cachedJson = structuredClone(store);
   }
 
   async function readPostgres(): Promise<T> {
@@ -148,16 +156,22 @@ export function createJsonStore<T>({
   ): Promise<R> {
     if (usesPostgres()) return mutatePostgres(mutation);
 
-    const operation = queue.then(async () => {
+    const registry = queues();
+    const previous = registry.get(storePath) ?? Promise.resolve();
+    const operation = previous.then(async () => {
       const store = await readJson();
       const { result, changed } = await mutation(store);
       if (changed) await writeJson(store);
       return result;
     });
-    queue = operation.then(
+    const settled = operation.then(
       () => undefined,
       () => undefined,
     );
+    registry.set(storePath, settled);
+    void settled.then(() => {
+      if (registry.get(storePath) === settled) registry.delete(storePath);
+    });
     return operation;
   }
 

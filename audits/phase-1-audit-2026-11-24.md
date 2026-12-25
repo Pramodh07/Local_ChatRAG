@@ -140,18 +140,21 @@ Failing test files: `tests/ingestion-service.test.ts` (3), `tests/supabase-conve
 9. **Stale tests:** Were the `document-jobs` route and `ClaimedIngestionJob.ownerId` changes intentional (worker-only processing), or should inline processing be restored?
 10. **Latency budget:** What is the acceptable p95 answer latency and maximum answer length? This decides how urgently streaming must land.
 
-## Appendix A — Remediation status (2026-11-27)
+## Appendix A — Remediation status (2026-11-27; updated 2026-12-25)
 
 Verified with `pnpm verify:agent`: **PASS 5/5** (typecheck, lint, generated-type check,
-tests, build), **259 tests passed / 0 failed across 99 files** (`.agent-logs/2026-11-27T11-01-19-409Z`).
+tests, build), **259 tests passed / 0 failed across 99 suites** (`.agent-logs/2026-11-27T11-01-19-409Z`).
 The §2 baselines are historical; the repository is green as of this date.
+
+Re-verified on 2026-12-25: **PASS 5/5**, **282 tests passed / 0 failed across 47 files**
+(`.agent-logs/2026-12-25T06-57-51-285Z`). The findings below reflect that state.
 
 | ID | Status | Evidence |
 |---|---|---|
 | F01 | **Fixed** | `scripts/generate-db-types.mjs` dedupes returned columns; `database.generated.ts` regenerated; `pnpm typecheck` and `pnpm build` pass. |
 | F02 | **Fixed** | `pnpm db:types:check` passes. Generator now includes functions executable by `authenticated` **or** `service_role`; `claim_ingestion_jobs` has a single `owner_id`. |
-| F03 | **Fixed** | Stale fixtures repaired (fake Supabase client chaining, per-test DB reset, migration counts). Suite is 259/259. |
-| F04 | **Fixed** | Dead `{}` job call removed; worker path documented; migration `0012` self-applies the schedule when prerequisites exist, with `supabase/schedules/ingestion-worker.sql` as fallback. |
+| F03 | **Fixed** | Stale fixtures repaired (fake Supabase client chaining, per-test DB reset, migration counts). Suite is green (282/282 on 2026-12-25). |
+| F04 | **Fixed** | Dead `{}` job call removed; worker path documented; migration `0013` is the effective schedule guard (0012's never-matching guard is superseded) and installs the every-minute job only when both Vault secrets exist at migration time. Otherwise run `supabase/schedules/ingestion-worker.sql` after creating the secrets; it is the idempotent manual fallback. |
 | F05 | **Fixed (hosted still U1)** | Migration `0010` adds explicit `service_role` table/sequence grants and service-role-only worker RPCs; `tests/db/ingestion.test.ts` proves cross-owner claiming. Hosted Supabase default grants remain unverified (U1). |
 | F06 | **Fixed** | `POST /api/chat/stream` streams NDJSON `delta`/`result`/`error` frames; the JSON route remains for compatibility. |
 | F07 | **Fixed** | RAG uses `buildRagCompletion`/`buildRagSystemPrompt` and honors the request-selected provider/model; embeddings remain OpenAI `text-embedding-3-small`. |
@@ -159,17 +162,17 @@ The §2 baselines are historical; the repository is green as of this date.
 | F09 | **Fixed** | Provider keys are server env only; `provider-api-key.ts` and the `x-atlas-provider-key` header were removed; the settings UI is a read-only connection card. |
 | F10 | **Deferred** | Product decision: account deletion/export is not implemented. Remains a launch gap for regulated deployments. |
 | F11 | **Fixed** | `migrations.yml` auto-pushes staging on `main`; production requires `workflow_dispatch` plus the `production` environment approval. |
-| F12 | **Fixed** | README rewritten to match the current schema and workflow; migration table covers `0001`–`0012`; broken `docs/` links removed. |
+| F12 | **Fixed** | README rewritten to match the current schema and workflow; migration table covers `0001`–`0013`; broken `docs/` links removed. |
 | F13 | **Fixed** | `.env.example` lists `SUPABASE_SERVICE_ROLE_KEY` and `ATLAS_INGESTION_WORKER_SECRET` with generation guidance. |
 | F14 | **Fixed** | `GET /api/health` plus `logStructured()` in `api-response.ts`; no external metrics/tracing yet. |
 | F15 | **Fixed** | PDF uploads require a `%PDF-` magic-byte match in `document-processing.ts`. |
-| F16 | **Partially fixed** | jsdom + React Testing Library component tests added (chat accessibility, provider key card). `chat-workspace.tsx` is still ~987 lines, but submit/regenerate share `runCompletion`; a full component split remains. |
+| F16 | **Partially fixed** | jsdom + React Testing Library component tests added (chat accessibility, chat workspace, provider key card, dialog, source panel). `chat-workspace.tsx` is still ~987 lines, but submit/regenerate share `runCompletion`; a full component split remains. |
 | F17 | **Fixed** | Prompt `title`/attribute values are XML-escaped in `answer-question.ts`; covered by tests. |
-| F18 | **Blocked** | `git` is not installed on PATH and the installer needs an interactive admin/UAC prompt. No repository exists yet. |
+| F18 | **Fixed** | Git repository initialized; the blocked-environment note is historical. |
 | F19 | **Fixed** | `@types/node` bumped to `^24.19.4`, matching the Node ≥ 24 engine. |
 | F20 | **Fixed** | Hardcoded `allowedDevOrigins` removed; `poweredByHeader: false` set. |
 
 Remaining open items are tracked in `PROJECT_CONTEXT.md` §7: account deletion/export
-(deferred), Git initialization (blocked), PGlite dev-only, OCR for scanned PDFs, hosted
-Supabase verification, no full E2E browser suite, and worker throughput bounded by the
-one-job-per-minute cron cadence.
+(deferred), PGlite dev-only, OCR for scanned PDFs, hosted Supabase verification, no full
+E2E browser suite, worker throughput bounded by the one-job-per-minute cron cadence, and
+the ingestion schedule setup order after migrations.

@@ -65,7 +65,7 @@ describe("document service", () => {
     });
 
     await expect(
-      service.upload({ file, ownerId, supabase, chunkSize: 1800, apiKey: "temporary-key" }),
+      service.upload({ file, ownerId, supabase, chunkSize: 1800 }),
     ).resolves.toEqual({
       documentId: "doc-1",
       jobId: "job-1",
@@ -79,7 +79,6 @@ describe("document service", () => {
       ownerId,
       supabase,
       chunkSize: 1800,
-      apiKey: "temporary-key",
     });
   });
 

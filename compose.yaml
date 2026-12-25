@@ -13,7 +13,6 @@ services:
       NODE_ENV: development
       HOSTNAME: 0.0.0.0
       PORT: "3000"
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

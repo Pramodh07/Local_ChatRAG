@@ -4,6 +4,11 @@ import { getOpenAI } from "@/modules/shared/integrations/openai";
 import type { ChatHistoryTurn } from "@/modules/chat/types";
 import type { ChatRuntimeSettings } from "@/modules/chat/runtime-settings";
 import type { ModelProvider } from "@/modules/account/types";
+import {
+  ollamaBaseUrl,
+  providerHeaders,
+  resolveProviderApiKey,
+} from "@/modules/account/provider-credentials";
 import { ServiceConfigurationError, UpstreamError } from "@/modules/shared/lib/errors";
 import { isRecord } from "@/modules/shared/lib/guards";
 
@@ -49,18 +54,6 @@ function requireEnvKey(value: string | undefined, message: string): string {
   const key = value?.trim();
   if (!key) throw new ServiceConfigurationError(message);
   return key;
-}
-
-function ollamaBaseUrl(): string {
-  const value = process.env.OLLAMA_BASE_URL ?? "http://localhost:11434";
-  const url = new URL(value);
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("OLLAMA_BASE_URL must use HTTP or HTTPS.");
-  }
-  if (url.username || url.password) {
-    throw new Error("OLLAMA_BASE_URL must not include credentials.");
-  }
-  return url.toString().replace(/\/$/, "");
 }
 
 /** Splits a byte stream into newline-delimited text lines. */
@@ -158,7 +151,7 @@ async function* streamAnthropic(
   stats: StreamStats,
 ): AsyncGenerator<string> {
   const apiKey = requireEnvKey(
-    process.env.ANTHROPIC_API_KEY,
+    resolveProviderApiKey("anthropic"),
     "Set ANTHROPIC_API_KEY in .env.local to use Anthropic.",
   );
   const { model, message, history, signal, settings, systemPrompt } = input;
@@ -166,8 +159,7 @@ async function* streamAnthropic(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
+      ...providerHeaders("anthropic", apiKey),
     },
     body: JSON.stringify({
       model,
@@ -219,7 +211,7 @@ async function* streamGoogle(
   stats: StreamStats,
 ): AsyncGenerator<string> {
   const apiKey = requireEnvKey(
-    process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY,
+    resolveProviderApiKey("google"),
     "Set GOOGLE_API_KEY or GEMINI_API_KEY in .env.local to use Gemini.",
   );
   const { model, message, history, signal, settings, systemPrompt } = input;
@@ -227,7 +219,7 @@ async function* streamGoogle(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      headers: { "Content-Type": "application/json", ...providerHeaders("google", apiKey) },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt ?? DEFAULT_SYSTEM_PROMPT }] },
         contents: [

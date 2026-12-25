@@ -1,7 +1,7 @@
 # Atlas — Project Context (read this first)
 
 > **Handoff document.** Read this file, then jump only to the files under "Where to dig deeper".
-> Last verified: 2026-11-27. Git is **not installed on PATH** (F18 blocked, see §7); no repo yet.
+> Last verified: 2026-12-25. Git repository present; see §7 for remaining open items.
 > Dev server is running at `http://localhost:3000`.
 
 ## 1. What the project is
@@ -34,10 +34,10 @@ pnpm 11 · Node ≥ 24 (`@types/node` ^24, resolved 24.19.4).
 | Auth | `src/modules/auth/` | `local-auth.ts` (scrypt + hashed session tokens), `supabase-server.ts` (`getUser()`), `current-account.ts` |
 | Chat | `src/modules/chat/` | `chat-service.ts`, `chat-workspace.tsx`, `stream-parser.ts`, `save-outbox.ts`, `conversation-diff.ts`, 3 repositories with `listMessages` (messages ordered by `created_at_ms, id`) |
 | RAG | `src/modules/rag/` | `upload-request.ts`, `document-processing.ts`, `ingestion-service.ts` (15 s lease heartbeat), `rag-repository.ts` (`renewLease`), `answer-question.ts`, `supabase-object-storage.ts` (fixed bucket) |
-| Account | `src/modules/account/` | `model-options.ts` (client-safe catalogue), `model-catalogue.ts` (re-export + pricing), `model-stream.ts` (server-key streaming), `local-model-runtime.ts`, `provider-connection.ts`, read-only `provider-api-key-section.tsx`, `account-models-section.tsx`, `usage.ts` |
-| Shared | `src/modules/shared/` | `lib/errors.ts`, `lib/api-response.ts`, `lib/logger.ts`, `lib/json-store.ts`, `integrations/api-rate-limit.ts`, `integrations/pglite-*.ts`, `integrations/database.generated.ts` (incl. `renew_ingestion_lease`); `lib/provider-api-key.ts` **deleted** |
-| Database | `supabase/migrations/0001–0013.sql`, `supabase/schedules/ingestion-worker.sql` (fallback), `db/local-migrations/0001_local_store.sql` | Schema, RLS, RPCs, self-applying worker schedule, local bootstrap |
-| Tests | `tests/` | **259 tests / 0 failed across 99 files**; `.test.ts` + jsdom `.test.tsx`; component tests: `provider-api-key-section`, `chat-a11y`; `tests/db/harness.ts` documents PGlite-vs-hosted fidelity gap |
+| Account | `src/modules/account/` | `model-options.ts` (client-safe catalogue), `model-catalogue.ts` (re-export + pricing), `provider-credentials.ts` (shared server env key resolution, endpoints, headers, Ollama URL), `model-stream.ts` (server-key streaming), `local-model-runtime.ts`, `provider-connection.ts`, read-only `provider-api-key-section.tsx`, `account-models-section.tsx`, `usage.ts` |
+| Shared | `src/modules/shared/` | `lib/errors.ts`, `lib/api-response.ts`, `lib/logger.ts`, `lib/json-store.ts`, `lib/viewport.ts` (shared `lg` desktop viewport store), `integrations/api-rate-limit.ts`, `integrations/pglite-*.ts`, `integrations/database.generated.ts` (incl. `renew_ingestion_lease`); `lib/provider-api-key.ts` **deleted** |
+| Database | `supabase/migrations/0001–0013.sql`, `supabase/schedules/ingestion-worker.sql` (fallback), `db/local-migrations/0001_local_store.sql` | Schema, RLS, RPCs, worker schedule (0013 effective guard), local bootstrap |
+| Tests | `tests/` | **282 tests / 0 failed across 47 files**; `.test.ts` + jsdom `.test.tsx`; component tests: `provider-api-key-section`, `chat-a11y`, `chat-workspace`, `dialog`, `source-panel`; `tests/db/harness.ts` documents PGlite-vs-hosted fidelity gap |
 | Tooling | `scripts/`, `.github/workflows/`, `.github/dependabot.yml`, `vitest.config.mts`, `eslint.config.mjs` | DB type generator, local importer, agent verify runner, CI + migrations + weekly dependency updates |
 
 ## 4. Architecture essentials
@@ -79,17 +79,22 @@ secret ≥ 32 chars, server `OPENAI_API_KEY`) claims jobs with `FOR UPDATE SKIP 
 `text-embedding-3-small` (1536 dims), inserts chunks in batches of 50, marks `ready`. A
 15 s heartbeat calls `renewLease(jobId)` → service-role-only `renew_ingestion_lease(uuid)`
 (0011) during extraction/embedding so stale-lock recovery cannot reclaim a live job.
-Deletion uses a storage-cleanup outbox. **Schedule:** migration 0012 self-applies the every-minute
-pg_cron + pg_net job when the extensions and both Vault secrets exist; otherwise no-op and
-`supabase/schedules/ingestion-worker.sql` remains the manual fallback.
+Deletion uses a storage-cleanup outbox. **Schedule:** migration 0012's original guard never
+matched; append-only migration 0013 is the effective guard and installs the every-minute
+pg_cron + pg_net job only when the extensions and both Vault secrets exist at migration
+time. Because README setup applies migrations before creating the Vault secrets, run
+`supabase/schedules/ingestion-worker.sql` after creating them to install/refresh the
+schedule (idempotent); the migration self-applies when secrets are created first.
 
-**Database migrations (`0001`–`0012`)** — 0001: pgvector schema + RLS; 0002: owner scoping
+**Database migrations (`0001`–`0013`)** — 0001: pgvector schema + RLS; 0002: owner scoping
 + profile sync trigger; 0003: avatar; 0004: DB rate limits; 0005: scoped profile updates +
 owner index; 0006: conversations/messages; 0007: durable ingestion, document versions, cleanup
 queue, private bucket + policies, RPCs; 0008: retrieval indexes; 0009: incremental
 `upsert_conversation_messages`, revokes `replace_conversations`; 0010 (append-only): service_role
 table/sequence grants, worker RPCs service-role-only, forces `document-uploads` private; 0011:
-service-role-only `renew_ingestion_lease(uuid)`; 0012: self-applying pg_cron schedule (no-op
+service-role-only `renew_ingestion_lease(uuid)`; 0012: superseded schedule attempt (its
+`group by name having count(*) = 2` guard never matched); 0013 (append-only correction):
+effective schedule guard requiring each Vault secret independently (no-op at migration time
 without prerequisites). `scripts/generate-db-types.mjs` includes functions executable by
 `authenticated` **or** `service_role`, throws on duplicate return columns; regenerated
 `database.generated.ts` has `upsert_conversation_messages` and `renew_ingestion_lease`, omits
@@ -107,10 +112,17 @@ only**; Ollama needs none; `provider-api-key-section.tsx` is a read-only connect
 
 **Correctness / a11y hardening** — UUID validation on conversation ids, corrupt rows skipped and
 logged, shared `DOCUMENT_STATUSES`/`JOB_STATUSES` constants, bounded RAG queries, message order
-by `created_at_ms, id` (no `sequence` reliance) in both repositories and SQL, unused `ownerId`
-args removed from RagRepository/ingestion/document-service call chains, `aria-live` limited to a
-short status `announcement`, SourcePanel `role="dialog"`/`aria-modal` with Escape/focus;
-covered by `tests/components/chat-a11y.test.tsx`. ESLint enables only `rules-of-hooks` and
+by `created_at_ms, id` (no `sequence` reliance) in both repositories, SQL, and RLS tests; unused
+`ownerId` args removed from RagRepository/ingestion/document-service call chains and dead
+`UploadDocumentInput.apiKey` removed; `aria-live` limited to a short status `announcement`,
+Dialog restores focus and uses a stable close handler; SourcePanel is a modal dialog with
+Escape/focus trap/focus return only in mobile/overlay mode and a non-modal complementary
+desktop panel docked from the shared `lg` (1024px) breakpoint; provider env keys, headers,
+model-list endpoints, and Ollama URL are centralized in `provider-credentials.ts` (Google
+accepts non-empty `GOOGLE_API_KEY` otherwise `GEMINI_API_KEY`). Covered by
+`tests/components/chat-a11y.test.tsx`, `chat-workspace.test.tsx`, `dialog.test.tsx`,
+`source-panel.test.tsx`, `tests/provider-credentials.test.ts`, and
+`tests/local-model-runtime.test.ts`. ESLint enables only `rules-of-hooks` and
 `exhaustive-deps` as errors (no `set-state-in-effect`); flagged chat-workspace deps were fixed
 with `useMemo` for `latestCitations` and an extracted `lastMessageContent`.
 
@@ -137,16 +149,16 @@ configurable. CI: `ci.yml` runs `pnpm audit --prod --audit-level high` then `pnp
 **staging only** (production needs manual `workflow_dispatch` + environment approval).
 `README.md` mirrors the green status and lists migrations 0001–0013.
 
-## 6. Current status — green baseline (verified 2026-11-27)
+## 6. Current status — green baseline (verified 2026-12-25)
 
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Pass |
 | `pnpm lint` | Pass |
 | `pnpm db:types:check` | Pass — generated types match |
-| `pnpm test` | Pass — **259 tests / 0 failed across 99 files** (`vitest.json`) |
+| `pnpm test` | Pass — **282 tests / 0 failed across 47 files** (`vitest.json`) |
 | `pnpm build` | Pass |
-| `pnpm verify:agent` | **Pass — all 5 steps** (latest `.agent-logs/2026-11-27T11-01-19-409Z`) |
+| `pnpm verify:agent` | **Pass — all 5 steps** (`.agent-logs/2026-12-25T06-57-51-285Z`) |
 | `pnpm audit --prod --audit-level high` | Pass (last run 2026-11-25) |
 
 Earlier baselines (TS errors, stale types, failing tests, 230/256 tests) are resolved.
@@ -155,32 +167,33 @@ Green checks do **not** mean release-ready — open gaps are in §7.
 ## 7. Known issues & traps (still open)
 
 - **Account deletion/export deferred** by user decision; no self-serve data export/deletion.
-- **Git init blocked (F18/P9):** `git` is not installed on PATH; `winget install Git.Git` needs
-  an admin/UAC prompt that cannot be answered non-interactively. No repo exists → no reviewable
-  commits.
 - **PGlite is dev-only** (`local+postgres`); not a production database profile.
 - **Scanned PDFs need OCR** — extraction requires selectable text.
 - **Hosted Supabase verification pending:** DB tests run real migrations on PGlite with auth
   stubs (`tests/db/harness.ts`); hosted grants, Storage policies and Vault/cron behaviour are
   not exercised there.
-- **No full E2E tests** — coverage is unit/service/route plus two jsdom component tests.
+- **No full E2E tests** — coverage is unit/service/route plus jsdom component tests.
 - **Worker throughput bounded by cron cadence:** 1 job/min; the 15 s lease heartbeat protects
   long jobs but does not increase concurrency.
+- **Ingestion schedule setup order:** migration `0013` self-applies only if both Vault secrets
+  already exist when migrations run; otherwise run `supabase/schedules/ingestion-worker.sql`
+  after creating them (the README setup order creates secrets after migrations).
 
 Earlier audit findings (stale types, worker grants/BYOK keys, fake streaming, save loss,
-sequence ordering, custom bucket override, dev refresh loop, P05/P09/P11/P12/P16/P17/P20/P22)
-are resolved. Both audit reports now end with a **2026-11-27 remediation appendix** that
-maps every finding to its status and evidence; the original bodies are historical.
+sequence ordering, custom bucket override, dev refresh loop, 0012 schedule guard, provider
+credential drift, dialog/source-panel a11y, P05/P09/P11/P12/P16/P17/P20/P22) are resolved.
+Both audit reports now end with a remediation appendix (updated 2026-12-25) that maps every
+finding to its status and evidence; the original bodies are historical.
 
 ## 8. Where to dig deeper (jump straight to these)
 
-- Provider matrix / config: `src/modules/shared/config/providers.ts`, `src/modules/account/model-options.ts`
+- Provider matrix / config: `src/modules/shared/config/providers.ts`, `src/modules/account/model-options.ts`, `src/modules/account/provider-credentials.ts`
 - Local auth internals: `src/modules/auth/local-auth.ts`
 - Chat orchestration: `src/modules/chat/chat-service.ts`, `src/app/api/chat/route.ts`,
   `src/app/api/chat/stream/route.ts`
 - Client chat state machine: `src/modules/chat/chat-workspace.tsx`
 - Streaming + save resilience: `src/modules/chat/stream-parser.ts`, `src/modules/chat/save-outbox.ts`,
-  `src/modules/account/model-stream.ts`
+  `src/modules/account/model-stream.ts`, `src/modules/account/provider-credentials.ts`
 - RAG answer + citations: `src/modules/rag/answer-question.ts`
 - Ingestion lifecycle + lease heartbeat: `src/modules/rag/ingestion-service.ts`,
   `src/modules/rag/rag-repository.ts`
@@ -193,7 +206,10 @@ maps every finding to its status and evidence; the original bodies are historica
 - Security headers / liveness: `next.config.ts`, `src/app/api/health/route.ts`
 - Structured logging: `src/modules/shared/lib/logger.ts`, `src/modules/shared/lib/api-response.ts`
 - Test config / fidelity / component tests: `vitest.config.mts`, `tests/db/harness.ts`,
-  `tests/components/chat-a11y.test.tsx`, `tests/components/provider-api-key-section.test.tsx`
+  `tests/components/chat-a11y.test.tsx`, `tests/components/chat-workspace.test.tsx`,
+  `tests/components/dialog.test.tsx`, `tests/components/source-panel.test.tsx`,
+  `tests/components/provider-api-key-section.test.tsx`, `tests/provider-credentials.test.ts`,
+  `tests/local-model-runtime.test.ts`, `tests/provider-connection.test.ts`
 - Verification runner: `scripts/agent/README.md`
 - Detailed (historical) audits: `audits/phase-1-audit-2026-11-24.md`,
   `audits/phase-2-audit-2026-11-24.md`

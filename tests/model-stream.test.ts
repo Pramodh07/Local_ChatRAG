@@ -142,7 +142,8 @@ describe("streamLocalModelAnswer", () => {
     );
   });
 
-  it("parses Gemini SSE events with a custom system prompt", async () => {
+  it("parses Gemini SSE events with a custom system prompt and GEMINI_API_KEY fallback", async () => {
+    process.env.GOOGLE_API_KEY = "";
     process.env.GEMINI_API_KEY = "google-key";
     const fetchMock = vi.mocked(fetch);
     vi.mocked(fetchMock).mockResolvedValue(
@@ -171,6 +172,7 @@ describe("streamLocalModelAnswer", () => {
     expect(stats).toEqual({ inputTokens: 4, outputTokens: 1 });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(":streamGenerateContent?alt=sse");
+    expect(init.headers).toMatchObject({ "x-goog-api-key": "google-key" });
     expect(JSON.parse(String(init.body))).toMatchObject({
       systemInstruction: { parts: [{ text: "RAG system prompt" }] },
     });

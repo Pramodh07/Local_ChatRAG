@@ -9,7 +9,7 @@ export function getOpenAI(): OpenAI {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
     throw new ServiceConfigurationError(
-      "Add an OpenAI API key in Settings or set OPENAI_API_KEY in your web/.env.local file.",
+      "Set OPENAI_API_KEY in your server environment (.env.local) to use OpenAI.",
     );
   }
 

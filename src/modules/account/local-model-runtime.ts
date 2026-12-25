@@ -4,6 +4,11 @@ import { getOpenAI } from "@/modules/shared/integrations/openai";
 import type { ChatHistoryTurn } from "@/modules/chat/types";
 import type { ModelProvider, ModelOption, ProviderModels } from "@/modules/account/types";
 import {
+  ollamaBaseUrl,
+  providerHeaders,
+  resolveProviderApiKey,
+} from "@/modules/account/provider-credentials";
+import {
   MODEL_CATALOGUE,
   PROVIDER_NAMES,
 } from "@/modules/account/model-catalogue";
@@ -18,18 +23,6 @@ type GenerationResult = {
   inputTokens: number;
   outputTokens: number;
 };
-
-function ollamaBaseUrl(): string {
-  const value = process.env.OLLAMA_BASE_URL ?? "http://localhost:11434";
-  const url = new URL(value);
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("OLLAMA_BASE_URL must use HTTP or HTTPS.");
-  }
-  if (url.username || url.password) {
-    throw new Error("OLLAMA_BASE_URL must not include credentials.");
-  }
-  return url.toString().replace(/\/$/, "");
-}
 
 export async function listOllamaModels(): Promise<ModelOption[]> {
   const response = await fetch(`${ollamaBaseUrl()}/api/tags`, {
@@ -62,27 +55,31 @@ export async function listLocalProviderModels(): Promise<ProviderModels[]> {
     ollamaMessage = "Ollama could not be reached. Check OLLAMA_BASE_URL and start the local service.";
   }
 
+  const openaiKey = resolveProviderApiKey("openai");
+  const anthropicKey = resolveProviderApiKey("anthropic");
+  const googleKey = resolveProviderApiKey("google");
+
   return [
     {
       id: "openai",
       name: PROVIDER_NAMES.openai,
-      configured: Boolean(process.env.OPENAI_API_KEY),
+      configured: Boolean(openaiKey),
       models: MODEL_CATALOGUE.openai,
-      ...(!process.env.OPENAI_API_KEY && { message: "Set OPENAI_API_KEY in .env.local to use OpenAI." }),
+      ...(!openaiKey && { message: "Set OPENAI_API_KEY in .env.local to use OpenAI." }),
     },
     {
       id: "anthropic",
       name: PROVIDER_NAMES.anthropic,
-      configured: Boolean(process.env.ANTHROPIC_API_KEY),
+      configured: Boolean(anthropicKey),
       models: MODEL_CATALOGUE.anthropic,
-      ...(!process.env.ANTHROPIC_API_KEY && { message: "Set ANTHROPIC_API_KEY in .env.local to use Anthropic." }),
+      ...(!anthropicKey && { message: "Set ANTHROPIC_API_KEY in .env.local to use Anthropic." }),
     },
     {
       id: "google",
       name: PROVIDER_NAMES.google,
-      configured: Boolean(process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY),
+      configured: Boolean(googleKey),
       models: MODEL_CATALOGUE.google,
-      ...(!(process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY) && {
+      ...(!googleKey && {
         message: "Set GOOGLE_API_KEY or GEMINI_API_KEY in .env.local to use Gemini.",
       }),
     },
@@ -140,14 +137,13 @@ async function generateAnthropic(
   signal: AbortSignal,
   settings?: ChatRuntimeSettings,
 ): Promise<GenerationResult> {
-  const providerKey = process.env.ANTHROPIC_API_KEY;
+  const providerKey = resolveProviderApiKey("anthropic");
   if (!providerKey) throw new Error("Set ANTHROPIC_API_KEY in .env.local to use Anthropic.");
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-api-key": providerKey,
-      "anthropic-version": "2023-06-01",
+      ...providerHeaders("anthropic", providerKey),
     },
     body: JSON.stringify({
       model,
@@ -185,13 +181,13 @@ async function generateGoogle(
   signal: AbortSignal,
   settings?: ChatRuntimeSettings,
 ): Promise<GenerationResult> {
-  const providerKey = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY;
+  const providerKey = resolveProviderApiKey("google");
   if (!providerKey) throw new Error("Set GOOGLE_API_KEY or GEMINI_API_KEY in .env.local to use Gemini.");
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": providerKey },
+      headers: { "Content-Type": "application/json", ...providerHeaders("google", providerKey) },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents: [

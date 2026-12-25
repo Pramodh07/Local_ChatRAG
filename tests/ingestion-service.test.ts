@@ -255,7 +255,7 @@ describe("ingestion service - processing", () => {
     });
 
     expect(result).toMatchObject({ processed: 1, succeeded: 1, failed: 0, retried: 0 });
-    expect(repository.beginAttempt).toHaveBeenCalledWith(OWNER_ID, JOB_ID);
+    expect(repository.beginAttempt).toHaveBeenCalledWith(JOB_ID);
     expect(repository.insertChunks).toHaveBeenCalledWith(
       [
         expect.objectContaining({

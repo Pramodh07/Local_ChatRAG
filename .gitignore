@@ -3,6 +3,9 @@ node_modules
 out
 .local-data
 .agent-logs
+.pnpm-store
+test-results
+playwright-report
 .env*
 !.env.example
 *.tsbuildinfo
