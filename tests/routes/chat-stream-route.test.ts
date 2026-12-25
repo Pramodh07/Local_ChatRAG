@@ -81,7 +81,18 @@ function streamRequest(body: unknown, signal?: AbortSignal): Request {
   });
 }
 
-async function readFrames(response: Response): Promise<any[]> {
+type StreamFrame =
+  | { type: "delta"; text: string }
+  | {
+      type: "result";
+      answer: string;
+      citations: Citation[];
+      tokens: number;
+      usage: { provider: string; model: string };
+    }
+  | { type: "error"; error: string; status?: number };
+
+async function readFrames(response: Response): Promise<StreamFrame[]> {
   expect(response.headers.get("content-type")).toBe("application/x-ndjson; charset=utf-8");
   expect(response.headers.get("cache-control")).toBe("no-cache, no-transform");
   expect(response.headers.get("x-accel-buffering")).toBe("no");
@@ -89,7 +100,7 @@ async function readFrames(response: Response): Promise<any[]> {
   return text
     .split("\n")
     .filter((line) => line.trim())
-    .map((line) => JSON.parse(line) as any);
+    .map((line) => JSON.parse(line) as StreamFrame);
 }
 
 function generator(...chunks: string[]) {
@@ -175,12 +186,13 @@ describe("chat stream route", () => {
     const frames = await readFrames(response);
 
     expect(frames[0]).toEqual({ type: "delta", text: "Answer [1](#cite-1)" });
-    expect(frames[1].type).toBe("result");
-    expect(frames[1].answer).toBe("Answer [1](#cite-1)");
-    expect(frames[1].tokens).toBe(5);
-    expect(frames[1].usage.provider).toBe("anthropic");
-    expect(frames[1].usage.model).toBe("claude-sonnet-5-5");
-    expect(frames[1].citations).toEqual([citation]);
+    expect(frames[1]).toMatchObject({
+      type: "result",
+      answer: "Answer [1](#cite-1)",
+      tokens: 5,
+      citations: [citation],
+      usage: { provider: "anthropic", model: "claude-sonnet-5-5" },
+    });
     expect(mocks.buildRagCompletion).toHaveBeenCalledWith(
       "question",
       [],
@@ -210,6 +222,7 @@ describe("chat stream route", () => {
 
     expect(frames).toHaveLength(2);
     expect(frames[0].type).toBe("delta");
+    if (frames[0].type !== "delta") throw new Error("expected delta frame");
     expect(frames[1]).toMatchObject({
       type: "result",
       answer: frames[0].text,

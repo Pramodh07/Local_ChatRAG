@@ -66,7 +66,7 @@ export async function readJsonBody(
   }
 
   try {
-    const text = new TextDecoder("utf-8").decode(fullBytes);
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(fullBytes);
     return { ok: true, data: JSON.parse(text) };
   } catch {
     return { ok: false, error: invalidMessage, status: 400 };

@@ -20,7 +20,8 @@ export type ExtractedDocument = {
 };
 
 export function uploadExtension(name: string): string {
-  return name.toLowerCase().split(".").pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  return dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
 export function isSupportedUpload(name: string, mimeType: string): boolean {

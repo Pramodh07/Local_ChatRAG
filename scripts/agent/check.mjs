@@ -274,7 +274,8 @@ function parseTypecheck(output, maxLines) {
 }
 
 function parseLint(output, maxLines) {
-  const start = output.indexOf("[");
+  const jsonStart = output.search(/^\s*\[\s*\{/m);
+  const start = jsonStart >= 0 ? output.indexOf("[", jsonStart) : output.indexOf("[");
   const end = output.lastIndexOf("]");
   if (start >= 0 && end > start) {
     try {
@@ -477,7 +478,10 @@ function runStep(step, options, runDirectory) {
   const logPath = path.join(runDirectory, `${step.id.replaceAll(":", "-")}.log`);
   writeFileSync(logPath, `${output}\n`, "utf8");
 
-  const parsed = parseStep(step, output, options);
+  const parsed =
+    exitCode === 0
+      ? { summary: "ok", failures: [], failureCount: 0 }
+      : parseStep(step, output, options);
   const spawnError = result.error && !timedOut ? oneLine(result.error.message) : null;
   const failures = [...parsed.failures];
   if (timedOut) failures.unshift(`timed out after ${options.timeoutSeconds}s`);

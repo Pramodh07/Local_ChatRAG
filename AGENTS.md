@@ -16,6 +16,7 @@ Use the bundled runner instead of re-running checks by hand:
 - `pnpm verify:fast` — typecheck, lint, and generated-type check only.
 - `pnpm verify:json` — compact JSON for machine parsing.
 - Targeted tests: `pnpm verify:agent --only test --test <file>`.
+- Compact repo map (use before broad directory scans): `pnpm agent:map` (optional `--module <name>`).
 
 Full logs go to `.agent-logs/<timestamp>/`. Read `summary.json` or one
 `<step>.log` only when the summary is insufficient; do not paste entire logs.

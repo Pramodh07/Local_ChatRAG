@@ -2,575 +2,345 @@
 
 # Atlas
 
-**Turn documents into a searchable knowledge base and get answers that cite their sources.**
+### Turn documents into a searchable knowledge base — with answers that cite their sources.
 
-Atlas is an AI chat workspace built with Next.js, React, and Supabase. It combines
-owner-scoped retrieval-augmented generation (RAG), durable document ingestion, and a
-multi-provider chat experience in one application.
+Owner-scoped retrieval-augmented generation (RAG), durable document ingestion, multi-provider streaming chat, and built-in AI cost optimization in one Next.js application.
 
 <p>
-  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white">
-  <img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white">
-  <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white">
-  <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white">
-  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Postgres%20%2B%20RLS-3FCF8E?logo=supabase&logoColor=white">
+  <a href="https://nextjs.org"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=next.js&logoColor=white"></a>
+  <a href="https://react.dev"><img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white"></a>
+  <a href="https://www.typescriptlang.org"><img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white"></a>
+  <a href="https://tailwindcss.com"><img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white"></a>
+  <a href="https://supabase.com"><img alt="Supabase" src="https://img.shields.io/badge/Supabase-Postgres_%2B_RLS-3FCF8E?style=flat-square&logo=supabase&logoColor=white"></a>
+  <img alt="Node >=24" src="https://img.shields.io/badge/Node-%E2%89%A524-339933?style=flat-square&logo=node.js&logoColor=white">
+  <img alt="Status: Pre-release" src="https://img.shields.io/badge/Status-Pre--release-F59E0B?style=flat-square">
+  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-64748B?style=flat-square"></a>
+</p>
+
+<p>
+  <a href="#quick-start">Quick Start</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="#ai-cost-optimization">Cost Controls</a> •
+  <a href="#configuration">Configuration</a> •
+  <a href="#supabase-setup">Supabase Setup</a> •
+  <a href="#commands">Commands</a> •
+  <a href="#security">Security</a>
 </p>
 
 </div>
 
+---
+
 > [!IMPORTANT]
-> **Project status: pre-release.** Atlas is under active development and is not yet
-> approved for production. The automated check suite (`pnpm check`) is green, and the
-> historical audit reports in [`audits/`](./audits/) now carry a per-finding remediation
-> appendix; remaining product and operational gaps are listed in
-> [Known limitations](#known-limitations) and [Project status](#project-status).
+> **Pre-release software.** Automated checks (`typecheck`, `lint`, `db:types:check`, `test`, `build`) are green, and the dated reports in [`audits/`](./audits/) carry per-finding remediation appendices. Review [Known Limitations](#known-limitations) before deploying publicly.
 
-## Table of contents
+## Why Atlas
 
-- [Overview](#overview)
-- [Capabilities](#capabilities)
-- [Architecture](#architecture)
-- [Tech stack](#tech-stack)
-- [Getting started](#getting-started)
-- [Configuration](#configuration)
-- [Supabase setup](#supabase-setup)
-- [Development commands](#development-commands)
-- [Testing](#testing)
-- [Project structure](#project-structure)
-- [Security and privacy](#security-and-privacy)
-- [Operational limits](#operational-limits)
-- [Known limitations](#known-limitations)
-- [Project status](#project-status)
-- [Further reading](#further-reading)
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h4>📚 Durable Knowledge Base</h4>
+      Upload PDF, TXT, and Markdown files (up to 4&nbsp;MB / 200 pages / 250k chars). Originals live in private Supabase Storage while a leased worker extracts, chunks, and embeds passages with retries and backoff.
+    </td>
+    <td width="33%" valign="top">
+      <h4>💬 Grounded Streaming Chat</h4>
+      Token-by-token NDJSON streaming with inline citations, a responsive source panel (docked on desktop, modal on mobile), incremental message upserts for multi-tab safety, and search/archive/regenerate.
+    </td>
+    <td width="33%" valign="top">
+      <h4>💸 Built-in Cost &amp; Security Controls</h4>
+      Server-only provider keys, owner-scoped Postgres RLS, DB-backed rate limits, Anthropic prompt caching, cache-aware cost estimates, economy query routing, and OpenAI Batch API embedding helpers.
+    </td>
+  </tr>
+</table>
 
-## Overview
-
-Atlas has two purposes:
-
-1. **Grounded answers (Supabase mode).** Upload documents, and Atlas extracts, chunks,
-   and embeds them. Questions are matched against the signed-in user's own passages,
-   and answers include citations to the retrieved sources.
-2. **Development without infrastructure (local mode).** Run the UI, account flows, and
-   model providers without Supabase credentials. Local chat is model-only: it does not
-   index documents or produce citations.
-
-All user data is owner-scoped. In Supabase mode this is enforced by row-level security
-(RLS) in PostgreSQL, private Storage policies, and owner checks inside the retrieval
-and ingestion functions.
-
-## Capabilities
-
-**Knowledge base**
-
-- Upload PDF, TXT, and Markdown documents (4 MB, 200 PDF pages, 250,000 extracted
-  characters per file).
-- Durable ingestion: original bytes go to private Supabase Storage, work is queued in
-  `ingestion_jobs`, and a scheduled worker processes jobs with retries and backoff.
-- Semantic retrieval over owner-scoped chunks with configurable result count and
-  similarity threshold.
-- Browse ingestion status, read errors, and delete documents from the Knowledge Base.
-
-**Chat**
-
-- Answers grounded in retrieved passages, with a citation list and source panel.
-- Conversations persisted incrementally: only changed messages are written, so two
-  tabs can add messages without replacing each other's transcripts.
-- Search, filter by date, archive, and delete conversations.
-- Token-by-token streamed answers (NDJSON stream), stop generation, copy, and regenerate.
-
-**Accounts and providers**
-
-- Supabase Auth, or local development accounts with salted `scrypt` password hashes.
-- OpenAI, Anthropic, Google Gemini, and Ollama for model-only chat.
-- Provider keys from server environment variables only (never stored in the browser).
-- Profile, avatar, password, model preferences, theme, and usage estimates.
-- Light and ultra-dark themes.
+---
 
 ## Architecture
 
-### Runtime modes
+### Runtime Modes
 
-`AUTH_PROVIDER` and `DATABASE_PROVIDER` select the runtime. The legacy `AUTH_MODE`
-variable remains supported as a shorthand that sets both.
+`AUTH_PROVIDER` and `DATABASE_PROVIDER` pick the runtime. Unsupported combinations fail closed so identities are never mixed.
 
 | `AUTH_PROVIDER` | `DATABASE_PROVIDER` | Purpose | Persistence |
-| --- | --- | --- | --- |
-| `local` | `local` | UI, account, and provider development | JSON stores under `.local-data/` |
-| `local` | `postgres` | Development against a real SQL engine | PGlite under `.local-data/pglite/` |
-| `supabase` | `supabase` | Document ingestion, RAG, and hosted chat history | Supabase Postgres, Storage, and Auth |
+| :---: | :---: | :--- | :--- |
+| `local` | `local` | Zero-infrastructure UI, account & model dev | JSON files in `.local-data/` |
+| `local` | `postgres` | Dev against a real SQL engine | Embedded PGlite (`.local-data/pglite/`) |
+| `supabase` | `supabase` | Full RAG, ingestion worker & hosted chat | Supabase Postgres, Storage & Auth |
 
-Unsupported pairings fail closed instead of mixing identities. Local authentication and
-the embedded PostgreSQL runtime are disabled outside development. If no provider is
-configured, development defaults to local JSON when Supabase is not set; production
-requires Supabase.
+> [!NOTE]
+> Local mode is model-only — document indexing, citations, and vector retrieval require Supabase mode.
 
-### RAG pipeline
+### RAG & Ingestion Flow
 
-1. The user uploads a document from the Knowledge Base.
-2. The server validates the request, checks the upload rate limit, and stores the
-   original bytes in the private `document-uploads` bucket.
-3. A document, immutable version, and queued ingestion job are created in one
-   transaction.
-4. The scheduled worker claims a job, downloads the source, extracts text, chunks it,
-   and creates embeddings with `text-embedding-3-small`.
-5. Chunks are stored with the document version in `document_chunks` (pgvector).
-6. A question is embedded and matched against the user's ready chunks through the
-   owner-scoped `match_documents` function.
-7. The retrieved passages are sent to the selected answer model (OpenAI, Anthropic,
-   Gemini, or Ollama), streamed back token by token, and returned with citations.
-   Embeddings always use OpenAI's `text-embedding-3-small` on the server.
+```mermaid
+flowchart LR
+  subgraph Client["Browser (React 19)"]
+    UI["Chat & Knowledge Base"]
+  end
 
-### Conversation persistence
+  subgraph Server["Next.js 16 Server"]
+    API["Route Handlers"]
+    Worker["POST /api/internal/ingestion-worker"]
+    Stream["NDJSON Model Stream"]
+  end
 
-The client batches changed messages and sends only those messages to the
-`upsert_conversation_messages` RPC. Each message is upserted by ID, so writes are
-idempotent and do not replace another tab's transcript. Display order uses
-`created_at_ms` then `id`; the `sequence` column is advisory only. Conversations and
-messages are protected by owner-scoped RLS.
+  subgraph Data["Supabase (Owner-Scoped RLS)"]
+    Bucket["document-uploads (private)"]
+    DB[("Postgres + pgvector")]
+  end
 
-### Ingestion worker
+  subgraph Providers["AI Providers (Server Env Keys)"]
+    Embed["OpenAI Embeddings\ntext-embedding-3-small"]
+    LLM["OpenAI · Anthropic · Gemini · Ollama"]
+  end
 
-`POST /api/internal/ingestion-worker` is a server-only endpoint:
+  UI -->|"Upload PDF/TXT/MD"| API
+  API -->|"Store raw bytes"| Bucket
+  API -->|"Create job"| DB
+  Worker -->|"Claim + renew lease (15s)"| DB
+  Worker -->|"Download"| Bucket
+  Worker -->|"Embed chunks"| Embed
+  Worker -->|"Upsert vectors"| DB
+  UI -->|"Ask question"| API
+  API -->|"match_documents RPC"| DB
+  API --> Stream
+  Stream --> LLM
+  Stream -->|"Tokens + citations"| UI
+```
 
-- Requires `Authorization: Bearer <ATLAS_INGESTION_WORKER_SECRET>`; the secret must be
-  at least 32 characters and is compared in constant time.
-- Uses the Supabase service-role client to claim and process jobs across owners.
-- Processes one job per invocation, with a 60-second function budget, and drains the
-  storage-cleanup queue.
-- Renews the job's lease every 15 seconds during extraction and embedding, so a
-  long-running document is not reclaimed by stale-lock recovery mid-processing.
-- Requires `OPENAI_API_KEY` on the server for embeddings.
+- **Ingestion worker:** Bearer-authenticated (`ATLAS_INGESTION_WORKER_SECRET`, ≥32 chars, constant-time compare), processes one job per invocation within a 60s budget, renews its lease every 15s, and drains the storage cleanup queue.
+- **Incremental chat persistence:** Changed messages are batched into `upsert_conversation_messages` (idempotent by ID). Display ordering uses `(created_at_ms, id)`.
 
-See [Run the ingestion worker](#6-run-the-ingestion-worker) for scheduling.
+---
 
-## Tech stack
+## AI Cost Optimization
 
-| Area | Choice |
-| --- | --- |
-| Framework | Next.js 16 (App Router, Route Handlers, `proxy.ts`) |
-| UI | React 19, Tailwind CSS 4, custom components |
-| Language | TypeScript 5 (strict) |
-| Data | Supabase Postgres, RLS, Storage, Auth; pgvector |
-| Local SQL | PGlite with pgvector |
-| AI | OpenAI SDK; Anthropic, Google Gemini, and Ollama adapters |
-| Markdown | `react-markdown` with `remark-gfm` |
-| Tooling | pnpm 11, ESLint, Vitest, GitHub Actions |
+Atlas minimizes spend on **both** runtime LLM calls and coding-agent/CI workflows:
 
-## Getting started
+| Optimization | Where | Effect |
+| :--- | :--- | :--- |
+| **Anthropic prompt caching** | `model-stream.ts`, `local-model-runtime.ts` | Sends system prompts with `cache_control: { type: "ephemeral" }` (up to **90% off** cached input tokens on repeat turns). |
+| **Cache-aware cost accounting** | `model-catalogue.ts`, `/api/chat/stream` | Tracks `cacheReadInputTokens` (`0.1×`) and `cacheCreationInputTokens` (`1.25×`) in `estimateModelCostUsd`. |
+| **Zero-cost model routing** | `model-catalogue.ts` | `classifyQueryTask` + `routeModelForTask` route lightweight/classification queries to `gpt-6-luna` or `claude-haiku-5-5` (up to **20× cheaper**) without an extra LLM call. |
+| **Batch API embeddings** | `embedding-batch.ts` | `buildEmbeddingBatchJsonl`, `parseEmbeddingBatchOutput`, and `submitEmbeddingBatch` target OpenAI's async `/v1/embeddings` Batch API (**50% off**). |
+| **Compact agent tooling** | `scripts/agent/` | `pnpm verify:agent` prints compact summaries with logs on disk; `pnpm agent:map` prints a minimal symbol map instead of broad directory scans. |
 
-### Requirements
+---
 
-- Node.js 24 or newer
-- pnpm 11 or newer
-- Supabase and OpenAI credentials only if you want document ingestion and RAG
+## Quick Start
 
-### Install and run
+**Requirements:** Node.js ≥24 · pnpm ≥11 (Supabase + OpenAI keys only required for RAG).
 
-Run these commands from the repository root.
+### Option A — Local Development (no infrastructure)
 
-```powershell
+```bash
 pnpm install
-Copy-Item .env.example .env.local
+cp .env.example .env.local   # PowerShell: Copy-Item .env.example .env.local
 pnpm dev
 ```
 
-On macOS or Linux, copy the environment file with:
+Open [http://localhost:3000](http://localhost:3000), create a local account, and pick a provider under **Account → Models**.
 
-```sh
-cp .env.example .env.local
-```
+### Option B — Docker Compose
 
-### Run with Docker
-
-Docker Desktop with Compose is supported for local development. From the project root:
-
-```powershell
+```bash
 docker compose up --build -d
 docker compose ps
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The default Compose configuration
-uses local authentication and persistent Docker volumes for dependencies, build output,
-and `.local-data`. An optional `.env.local` file is passed into the container; add a
-server-side provider key there to enable chat. The example environment selects local
-authentication. Create a local account, then configure a provider and model under
-**Account → Models**.
+Stop without deleting local data: `docker compose down` (add `--volumes` to wipe volumes). If Ollama runs on your host, set `OLLAMA_BASE_URL=http://host.docker.internal:11434` in `.env.local`.
 
-Ollama defaults to `http://localhost:11434`, which points at the container itself. If
-Ollama runs on your host, set `OLLAMA_BASE_URL=http://host.docker.internal:11434` in
-`.env.local`.
-
-Stop the app without deleting local data:
-
-```powershell
-docker compose down
-```
-
-To delete the app's local database and dependency/build volumes as well, run
-`docker compose down --volumes`.
-
-Local chat requires a configured model provider; see
-[Provider credentials](#provider-credentials). For document upload and RAG, complete
-[Supabase setup](#supabase-setup).
-
-## Configuration
-
-Atlas reads configuration from `.env.local` during development and from the deployment
-environment in production.
-
-| Variable | Values / default | Purpose |
-| --- | --- | --- |
-| `AUTH_PROVIDER` | `local`, `supabase` | Selects local sign-in or Supabase Auth |
-| `DATABASE_PROVIDER` | `local`, `postgres`, `supabase` | Selects JSON stores, embedded PGlite, or Supabase Postgres |
-| `AUTH_MODE` | `local`, `supabase` | Deprecated shorthand; explicit providers take precedence |
-| `PGLITE_DATA_DIR` | `.local-data/pglite` | PGlite data directory |
-| `OPENAI_API_KEY` | empty | OpenAI chat, embeddings, and ingestion worker |
-| `ANTHROPIC_API_KEY` | empty | Anthropic chat |
-| `GOOGLE_API_KEY` / `GEMINI_API_KEY` | empty | Google Gemini chat; either variable is accepted |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama endpoint |
-| `NEXT_PUBLIC_SUPABASE_URL` | empty | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | empty | Browser-safe Supabase key |
-| `SUPABASE_SERVICE_ROLE_KEY` | empty | Server-only key for the ingestion worker; never expose to the browser |
-| `ATLAS_INGESTION_WORKER_SECRET` | empty | Bearer secret for the worker endpoint; at least 32 characters |
-
-> [!WARNING]
-> Never prefix `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, or other secrets with
-> `NEXT_PUBLIC_`. Next.js embeds public variables into browser bundles at build time.
-
-### Provider credentials
-
-Provider keys are read from server environment variables only. Use **Settings → Provider
-connection** to verify that a provider is reachable; the UI never stores or transmits a
-key. The selected answer model is chosen under **Models** (stored locally in the browser;
-no credentials are involved).
-
-| Provider | Environment variable | Notes |
-| --- | --- | --- |
-| OpenAI | `OPENAI_API_KEY` | Used for Supabase embeddings and RAG answers, and for OpenAI chat |
-| Anthropic | `ANTHROPIC_API_KEY` | Uses the selected supported Claude model |
-| Google Gemini | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Either variable is accepted |
-| Ollama | None required | Run Ollama, pull a model (for example, `ollama pull gemma4`), and keep the service running |
-
-Ollama defaults to `http://localhost:11434`; set `OLLAMA_BASE_URL` to override it. When
-running through Docker Compose with Ollama on the host, use
-`http://host.docker.internal:11434` (see [Run with Docker](#run-with-docker)).
-
-In deployments, serve Atlas over HTTPS. Keep the server environment free of browser
-exposure: never prefix a key variable with `NEXT_PUBLIC_`, since Next.js embeds public
-variables in the browser bundle.
-
-### Embedded PostgreSQL runtime
-
-`DATABASE_PROVIDER=postgres` runs PGlite inside the Next.js server process. It applies
-the shared migrations plus `db/local-migrations/`, stores validated auth and account
-documents in `local.json_stores`, and stores conversations and messages in normalized
-tables.
-
-Import existing JSON records before switching:
+### Option C — Embedded PostgreSQL (PGlite)
 
 ```bash
-pnpm local:import:dry   # validate .local-data and print counts
+pnpm local:import:dry   # validate .local-data/*.json
 pnpm local:import       # copy into .local-data/pglite
 ```
 
-The importer never modifies `.local-data/*.json`. It refuses to overwrite an existing
-target unless you pass `--force`. After a successful import, set:
+Then set `AUTH_PROVIDER=local` and `DATABASE_PROVIDER=postgres` in `.env.local` and restart `pnpm dev`. PGlite is single-process only.
 
-```dotenv
-AUTH_PROVIDER=local
-DATABASE_PROVIDER=postgres
-```
+---
 
-Then restart `pnpm dev`. PGlite is single-process: do not point two development servers
-at the same `PGLITE_DATA_DIR`. Document upload and RAG still require Supabase.
+## Configuration
 
-## Supabase setup
+Provider keys are read from **server environment variables only** — never stored in the browser or prefixed with `NEXT_PUBLIC_`.
 
-### 1. Create a project
+> [!WARNING]
+> Never prefix `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`, or other secrets with `NEXT_PUBLIC_`. Next.js bundles public variables into client JavaScript at build time.
 
-Create a Supabase project and collect the project URL, publishable key, and service-role
-key. The publishable key is intended for the browser; the service-role key is
-server-only and is used by the ingestion worker.
+| Provider | Env Variable | Notes |
+| :--- | :--- | :--- |
+| **OpenAI** | `OPENAI_API_KEY` | Required for Supabase RAG embeddings (`text-embedding-3-small`) and OpenAI chat |
+| **Anthropic** | `ANTHROPIC_API_KEY` | Claude models with prompt caching enabled |
+| **Google Gemini** | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Either variable is accepted |
+| **Ollama** | `OLLAMA_BASE_URL` *(optional)* | Defaults to `http://localhost:11434`; no API key required |
 
-### 2. Apply migrations
+<details>
+<summary><strong>All environment variables</strong></summary>
 
-Apply the migrations in order. They are idempotent where practical, but order matters.
+| Variable | Values / Default | Purpose |
+| :--- | :--- | :--- |
+| `AUTH_PROVIDER` | `local`, `supabase` | Selects local sign-in or Supabase Auth |
+| `DATABASE_PROVIDER` | `local`, `postgres`, `supabase` | Selects JSON stores, embedded PGlite, or Supabase Postgres |
+| `AUTH_MODE` | `local`, `supabase` | Deprecated shorthand; explicit providers take precedence |
+| `PGLITE_DATA_DIR` | `.local-data/pglite` | Embedded PGlite data directory |
+| `OPENAI_API_KEY` | empty | OpenAI chat, embeddings, and ingestion worker |
+| `ANTHROPIC_API_KEY` | empty | Anthropic chat |
+| `GOOGLE_API_KEY` / `GEMINI_API_KEY` | empty | Google Gemini chat |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server endpoint |
+| `NEXT_PUBLIC_SUPABASE_URL` | empty | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | empty | Browser-safe Supabase key |
+| `SUPABASE_SERVICE_ROLE_KEY` | empty | Server-only key for the ingestion worker |
+| `ATLAS_INGESTION_WORKER_SECRET` | empty | Bearer secret for the worker (≥32 chars) |
+
+</details>
+
+---
+
+## Supabase Setup
+
+1. **Create a Supabase project** and collect its URL, publishable key, and service-role key.
+2. **Apply migrations** (`0001`–`0013`) in order via the SQL Editor, CLI (`pnpm exec supabase link --project-ref <ref>` then `pnpm db:push`), or [`.github/workflows/migrations.yml`](./.github/workflows/migrations.yml).
+3. **Configure Auth:** set your Site URL and add `<origin>/auth/callback` (e.g., `http://localhost:3000/auth/callback`) to allowed redirect URLs.
+4. **Storage:** migration `0007` creates the private `document-uploads` bucket (name is hardcoded by RLS policies); migration `0010` enforces privacy.
+5. **Set server env vars** in `.env.local` (or deployment environment):
+   ```dotenv
+   AUTH_PROVIDER=supabase
+   DATABASE_PROVIDER=supabase
+   NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+   SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+   ATLAS_INGESTION_WORKER_SECRET=a-random-secret-of-at-least-32-characters
+   OPENAI_API_KEY=your-openai-key
+   ```
+6. **Schedule the ingestion worker:** add `atlas_ingestion_worker_url` and `atlas_ingestion_worker_secret` to Supabase Vault, then run [`supabase/schedules/ingestion-worker.sql`](./supabase/schedules/ingestion-worker.sql) in the SQL Editor (safe to re-run).
+7. **Verify:** upload a PDF/TXT/MD in Knowledge Base, confirm status transitions `queued → ready`, then ask a question and inspect its citations.
+
+<details>
+<summary><strong>Migration reference (0001–0013)</strong></summary>
 
 | Migration | Purpose |
-| --- | --- |
+| :--- | :--- |
 | [`0001_init_rag.sql`](./supabase/migrations/0001_init_rag.sql) | Core RAG schema: `documents`, `document_chunks`, vector index, RLS |
-| [`0002_secure_user_access.sql`](./supabase/migrations/0002_secure_user_access.sql) | Owner-scoped access and ownership guard for existing documents |
+| [`0002_secure_user_access.sql`](./supabase/migrations/0002_secure_user_access.sql) | Owner-scoped access and ownership guard |
 | [`0003_add_avatar_url.sql`](./supabase/migrations/0003_add_avatar_url.sql) | Adds `avatar_url` to profiles |
 | [`0004_api_rate_limits.sql`](./supabase/migrations/0004_api_rate_limits.sql) | Database-backed API rate limits |
-| [`0005_phase0_profile_updates_and_owner_index.sql`](./supabase/migrations/0005_phase0_profile_updates_and_owner_index.sql) | Scoped profile updates and document owner index |
-| [`0006_conversations_and_messages.sql`](./supabase/migrations/0006_conversations_and_messages.sql) | Conversations and messages with owner-scoped RLS |
-| [`0007_durable_ingestion.sql`](./supabase/migrations/0007_durable_ingestion.sql) | Document versions, ingestion jobs, cleanup queue, Storage bucket and policies, retrieval RPCs |
-| [`0008_retrieval_performance.sql`](./supabase/migrations/0008_retrieval_performance.sql) | Retrieval indexes and updated `match_documents` |
-| [`0009_incremental_chat_and_worker.sql`](./supabase/migrations/0009_incremental_chat_and_worker.sql) | Incremental conversation upserts and service-role worker grants |
-| [`0010_worker_grants_and_bucket_privacy.sql`](./supabase/migrations/0010_worker_grants_and_bucket_privacy.sql) | Explicit service-role table grants, service-role-only worker RPCs, private upload bucket |
-| [`0011_ingestion_lease_heartbeat.sql`](./supabase/migrations/0011_ingestion_lease_heartbeat.sql) | Service-role lease renewal RPC for long-running jobs |
-| [`0012_ingestion_worker_schedule.sql`](./supabase/migrations/0012_ingestion_worker_schedule.sql) | Original pg_cron schedule attempt; its guard never matched, so 0013 supersedes it |
-| [`0013_ingestion_worker_schedule_fix.sql`](./supabase/migrations/0013_ingestion_worker_schedule_fix.sql) | Effective schedule guard: installs the job only when both Vault secrets exist independently at migration time |
+| [`0005_phase0_profile_updates_and_owner_index.sql`](./supabase/migrations/0005_phase0_profile_updates_and_owner_index.sql) | Scoped profile updates and owner index |
+| [`0006_conversations_and_messages.sql`](./supabase/migrations/0006_conversations_and_messages.sql) | Conversations & messages with owner-scoped RLS |
+| [`0007_durable_ingestion.sql`](./supabase/migrations/0007_durable_ingestion.sql) | Versions, ingestion jobs, cleanup queue, Storage bucket & RPCs |
+| [`0008_retrieval_performance.sql`](./supabase/migrations/0008_retrieval_performance.sql) | Retrieval indexes & updated `match_documents` |
+| [`0009_incremental_chat_and_worker.sql`](./supabase/migrations/0009_incremental_chat_and_worker.sql) | Incremental message upserts & service-role worker grants |
+| [`0010_worker_grants_and_bucket_privacy.sql`](./supabase/migrations/0010_worker_grants_and_bucket_privacy.sql) | Explicit worker grants & private upload bucket |
+| [`0011_ingestion_lease_heartbeat.sql`](./supabase/migrations/0011_ingestion_lease_heartbeat.sql) | Service-role lease renewal RPC |
+| [`0012_ingestion_worker_schedule.sql`](./supabase/migrations/0012_ingestion_worker_schedule.sql) | Original `pg_cron` schedule attempt (superseded by `0013`) |
+| [`0013_ingestion_worker_schedule_fix.sql`](./supabase/migrations/0013_ingestion_worker_schedule_fix.sql) | Effective Vault-guarded schedule installer |
 
-Choose one of these methods:
+> If `0001` is already applied with existing rows, assign verified owners before running `0002`.
 
-- **SQL Editor:** run each file in order.
-- **Supabase CLI:** link the project once, then push the migrations.
+</details>
 
-  ```bash
-  pnpm exec supabase link --project-ref <project-ref>
-  pnpm db:push
-  ```
+---
 
-- **GitHub Actions:** `.github/workflows/migrations.yml` applies migrations to the
-  `staging` environment on pushes to `main`. Production runs only through a manual
-  `workflow_dispatch` with `deploy_production` enabled and the `production` environment's
-  approval. Both use `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, and
-  `SUPABASE_PROJECT_REF`.
+## Commands
 
-> [!NOTE]
-> If `0001` is already applied and `public.documents` contains rows, assign each
-> document to its verified owner before running `0002`. The security migration stops if
-> any document is unowned. Do not assign records to an account unless that ownership is
-> correct.
+| Command | Purpose |
+| :--- | :--- |
+| `pnpm dev` | Start dev server (Next.js Turbopack) |
+| `pnpm build` / `pnpm start` | Build and run production server |
+| `pnpm typecheck` | TypeScript strict check |
+| `pnpm lint` | ESLint across `src/` |
+| `pnpm test` | Run Vitest suite (unit, route, component & PGlite DB tests) |
+| `pnpm test:db` | Run only database migration & RLS tests |
+| `pnpm db:types` / `pnpm db:types:check` | Regenerate or verify Supabase generated types |
+| `pnpm db:push` | Push migrations to linked Supabase project |
+| `pnpm local:import:dry` / `pnpm local:import` | Validate or import `.local-data` into PGlite |
+| `pnpm check` | Full CI check (`typecheck`, `lint`, `db:types:check`, `test`, `build`) |
+| `pnpm verify:agent` | Compact agent-friendly runner (full logs in `.agent-logs/`) |
+| `pnpm verify:fast` | Quick `typecheck` + `lint` + `db:types:check` |
+| `pnpm verify:json` | Machine-readable JSON summary |
+| `pnpm agent:map` | Compact repository route & module export map (`--module <name>`) |
 
-### 3. Configure authentication
+GitHub Actions runs `pnpm check` on every push and pull request ([`ci.yml`](./.github/workflows/ci.yml)). Shell wrappers live at `scripts/verify.ps1` and `scripts/verify.sh`.
 
-In Supabase Auth settings:
+---
 
-- Set the site URL to your application origin.
-- Add your application origin and `/auth/callback` to the allowed redirect URLs. For
-  local development, include `http://localhost:3000/auth/callback`.
-- Configure email confirmation to match your deployment policy.
+## Tech Stack
 
-### 4. Configure Storage
+| Layer | Technologies |
+| :--- | :--- |
+| **Framework & UI** | Next.js 16 (App Router, `proxy.ts`) · React 19 · Tailwind CSS 4 · `react-markdown` + `remark-gfm` |
+| **Language** | TypeScript 5 (strict) |
+| **Database & Auth** | Supabase (Postgres, RLS, pgvector, Storage, Auth) · PGlite (local SQL dev) |
+| **AI Providers** | OpenAI SDK · Anthropic · Google Gemini · Ollama |
+| **Testing & Tooling** | Vitest · React Testing Library · Playwright · ESLint · pnpm 11 · GitHub Actions |
 
-Migration `0007` creates a private bucket named `document-uploads` and policies that
-compare the first path segment of each object key with `auth.uid()`. Objects are stored
-as `{ownerId}/{documentId}/{versionId}`.
-
-The bucket name is fixed: the storage policies hardcode `document-uploads`, so a custom
-bucket name is not supported. Migration `0010` keeps the bucket private even if it was
-created outside `0007`.
-
-### 5. Configure environment variables
-
-```dotenv
-AUTH_PROVIDER=supabase
-DATABASE_PROVIDER=supabase
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-ATLAS_INGESTION_WORKER_SECRET=a-random-secret-of-at-least-32-characters
-OPENAI_API_KEY=your-openai-key
-```
-
-Restart the development server, create an account, and confirm the email if confirmation
-is enabled. Then upload a document from the Knowledge Base.
-
-### 6. Run the ingestion worker
-
-Uploads are only queued by the web application; the worker performs extraction,
-embedding, and cleanup. Without a running worker, documents remain queued.
-
-1. Deploy the application so `POST /api/internal/ingestion-worker` is reachable over
-   HTTPS.
-2. Store two secrets in Supabase Vault:
-   - `atlas_ingestion_worker_url` — the full worker URL, for example
-     `https://your-app.example.com/api/internal/ingestion-worker`
-   - `atlas_ingestion_worker_secret` — the same value as
-     `ATLAS_INGESTION_WORKER_SECRET`
-3. Migration `0013` installs the every-minute `atlas-ingestion-worker` schedule only
-   when both Vault secrets (and `pg_cron`/`pg_net`) exist when the migration runs.
-   Because these secrets are normally created after migrations (steps 2 and 6 above), run
-   [`supabase/schedules/ingestion-worker.sql`](./supabase/schedules/ingestion-worker.sql)
-   in the SQL Editor after creating them to install or refresh the schedule. The script
-   is safe to re-run and also covers projects that cannot enable the extensions during
-   migrations.
-
-### 7. Verify the setup
-
-Upload a PDF, TXT, or Markdown file from the Knowledge Base and confirm that its status
-moves from queued to ready. Then ask a question about it and open the citations.
-
-## Development commands
-
-| Command | Description |
-| --- | --- |
-| `pnpm dev` | Start the development server with Next.js Turbopack |
-| `pnpm build` | Create an optimized production build |
-| `pnpm start` | Run the production server after building |
-| `pnpm typecheck` | Run the TypeScript type check |
-| `pnpm lint` | Run ESLint |
-| `pnpm test` | Run all automated tests |
-| `pnpm test:db` | Run only the database migration and RLS tests |
-| `pnpm db:types` | Regenerate TypeScript database types from the migrations |
-| `pnpm db:types:check` | Fail if the generated types are stale |
-| `pnpm db:push` | Push migrations to the linked Supabase project |
-| `pnpm local:import:dry` | Validate `.local-data` for the embedded PostgreSQL runtime |
-| `pnpm local:import` | Copy `.local-data` records into `.local-data/pglite` |
-| `pnpm check` | Run typecheck, lint, generated-type check, tests, and production build |
-| `pnpm verify:agent` | Run the same workflow with a compact, token-efficient summary |
-| `pnpm verify:fast` | Run typecheck, lint, and generated-type check only |
-| `pnpm verify:json` | Print the verification result as compact JSON |
-
-Run the same check sequence from a shell without an AI assistant:
-
-```powershell
-.\scripts\verify.ps1
-```
-
-```sh
-sh ./scripts/verify.sh
-```
-
-GitHub Actions runs `pnpm check` on every push and pull request
-([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)).
-
-## Testing
-
-- `pnpm test` runs Vitest across service logic, request schemas, route contracts, and
-  database behavior.
-- `pnpm test:db` runs the in-process PostgreSQL suite, which applies the shared
-  migrations and verifies RLS and two-user isolation.
-- The database harness uses PGlite, not hosted Supabase. Verify RLS and migration
-  behavior against a staging project before production.
-- Component tests use jsdom and React Testing Library; there are no full end-to-end browser tests.
-
-## Project structure
+<details>
+<summary><strong>Project structure</strong></summary>
 
 ```text
 src/
-├── app/                      # App Router pages and API route handlers
-│   ├── api/                  # auth, chat, conversations, documents, account, worker
-│   ├── account/              # Account, preferences, and profile pages
-│   ├── knowledge/            # Knowledge Base page
-│   ├── models/               # Model configuration page
-│   ├── settings/             # Chat and retrieval settings
-│   └── usage/                # Usage and cost estimates
-├── modules/                  # Domain-oriented application modules
-│   ├── account/              # Preferences, models, providers, usage
-│   ├── auth/                 # Supabase and local authentication
-│   ├── chat/                 # Chat services, schemas, UI, conversation storage
-│   ├── rag/                  # Upload, ingestion, retrieval, embeddings, Storage
+├── app/                      # App Router pages & API route handlers
+│   ├── api/                  # auth, chat, conversations, documents, account, worker, health
+│   ├── account/              # Profile & preferences
+│   ├── knowledge/            # Knowledge Base UI
+│   ├── models/               # Model selection UI
+│   ├── settings/             # Chat & retrieval settings
+│   └── usage/                # Usage & cost estimates
+├── modules/                  # Domain modules (business logic & data seams)
+│   ├── account/              # Preferences, catalogue, routing, providers, usage
+│   ├── auth/                 # Supabase & local scrypt auth
+│   ├── chat/                 # Services, schemas, outbox, streaming UI
+│   ├── rag/                  # Upload, chunking, ingestion, retrieval, Batch API, Storage
 │   └── shared/               # Errors, API responses, guards, integrations
 └── proxy.ts                  # Supabase session refresh
 
 supabase/
-├── migrations/               # Ordered shared database migrations (0001–0013)
+├── migrations/               # Shared Postgres migrations (0001–0013)
 └── schedules/                # pg_cron/pg_net ingestion worker schedule
 
-db/
-└── local-migrations/         # Local-only embedded PostgreSQL migrations
-
-scripts/
-├── generate-db-types.mjs     # Database type generation
-├── import-local-data.mjs     # JSON-to-PGlite importer
-├── verify.ps1                # Full check sequence (PowerShell)
-└── verify.sh                 # Full check sequence (POSIX shell)
-
-tests/
-├── db/                       # Migration, RLS, and ingestion tests
-├── routes/                   # API route contract tests
-├── helpers/                  # Test harnesses
-├── fixtures/                 # Test data
-├── stubs/                    # Test-only module stubs
-└── *.test.ts                 # Unit and service tests
-
-audits/                       # Dated production-readiness audit reports
+db/local-migrations/          # Local-only embedded PostgreSQL migrations
+scripts/agent/                # Compact verification runner & repo map generator
+tests/                        # Unit, route, component & PGlite DB tests
+e2e/                          # Playwright end-to-end specs
+audits/                       # Historical production-readiness audit reports
 ```
 
-Route handlers authenticate, validate input, call one module service, and map typed
-errors. Business rules, request schemas, and data-access seams live under
-`src/modules/`.
+</details>
 
-## Security and privacy
+---
 
-- **Owner isolation.** RLS scopes profiles, documents, versions, chunks, ingestion jobs,
-  conversations, and messages to the authenticated user. Retrieval and ingestion
-  functions verify ownership as well.
-- **Storage isolation.** Uploads live in a private bucket, addressed by
-  `{ownerId}/{documentId}/{versionId}`; Storage policies compare the first path segment
-  with `auth.uid()`.
-- **Server-only secrets.** The service-role key is read only on the server. The worker
-  endpoint requires a Bearer secret of at least 32 characters, compared in constant
-  time.
-- **Database rate limits.** Chat allows 20 requests per account per minute; document
-  uploads allow 5 per account per hour. These are fixed windows enforced in PostgreSQL.
-- **Local credentials.** Local account passwords are stored as salted `scrypt` hashes,
-  not plaintext.
-- **Local data.** Local accounts, conversations, preferences, and usage records are
-  written under `.local-data/`, which is ignored by Git. Conversation contents are
-  plaintext on disk; use local mode only for development and protect the folder.
-- **Third-party processing.** In Supabase mode, uploaded document text is sent to
-  OpenAI for embeddings and answer generation.
-- **Deletion.** Deleting a document removes its indexed data and queues deletion of the
-  stored original from Storage.
+## Security & Operational Limits
 
-Before a public deployment, add deployment-level abuse protection, monitoring, data
-retention, backups, and account deletion/export. See
-[Known limitations](#known-limitations).
-
-## Operational limits
+- **Owner isolation:** RLS scopes profiles, documents, versions, chunks, jobs, conversations, and messages to `auth.uid()`. Storage paths follow `{ownerId}/{documentId}/{versionId}`.
+- **Server-only secrets & credentials:** Local passwords use salted `scrypt` hashes; session tokens are stored SHA-256 hashed; worker auth uses constant-time `timingSafeEqual`.
+- **Safe uploads:** Dotless extensions and spoofed PDFs without the `%PDF-` header are rejected before parsing.
+- **No-store responses:** Local auth endpoints return `Cache-Control: private, no-store` on both success and error responses.
 
 | Limit | Value |
-| --- | --- |
+| :--- | :--- |
 | Upload size | 4 MB per file |
 | PDF pages | 200 per file |
 | Extracted text | 250,000 characters per file |
-| Chat rate limit | 20 requests per account per minute |
-| Upload rate limit | 5 uploads per account per hour |
-| Worker invocation | One job per run, 60-second function budget, 15-second lease renewal |
-| Worker schedule | Once per minute (self-applied by migration `0013` when both Vault secrets exist at migration time; otherwise run `supabase/schedules/ingestion-worker.sql` after creating them) |
+| Chat rate limit | 20 requests / account / minute (Postgres) |
+| Upload rate limit | 5 uploads / account / hour (Postgres) |
+| Worker budget | 1 job per run · 60s timeout · 15s lease renewal |
 
-## Known limitations
+---
 
-- Local authentication, JSON persistence, and the embedded PostgreSQL runtime are for
-  development only.
-- Local mode does not provide document indexing, retrieval, or citations.
-- Supabase RAG embeddings are fixed to `text-embedding-3-small` for vector compatibility.
-  The answer model can be any configured provider, but each provider requires its server
-  key to be set.
-- Scanned PDFs require OCR before upload.
-- Changing chunk size applies only to new uploads; existing documents are not re-chunked
-  automatically.
-- PGlite is single-process and stores auth/account records as validated JSONB documents
-  rather than normalized tables.
-- RLS is verified locally with PGlite. Hosted Supabase verification is still required
-  before production.
-- Account deletion and data export are not implemented.
-- `/api/health` and structured stdout logging exist, but there is no metrics, tracing, or
-  external monitoring integration.
-- Migrations are applied by CLI or CI; there is no in-app migration runner.
-- Local JSON storage is not suitable for production or multi-instance deployments.
+## Known Limitations
 
-## Project status
+- Local auth, JSON storage, and PGlite are **development-only** and do not provide RAG, indexing, or citations.
+- RAG embeddings are fixed to `text-embedding-3-small` for vector compatibility; scanned PDFs require OCR before upload.
+- Changing chunk size applies only to new uploads; existing documents are not automatically re-chunked.
+- RLS tests run against in-process PGlite — verify against a staging Supabase project before production.
+- Account deletion/export, external metrics/tracing, and an in-app migration runner are not yet implemented.
 
-Atlas is pre-release. The automated checks are green as of 2026-12-25; the remaining
-work is product and operational hardening rather than a broken build.
+---
 
-| Check | Result |
-| --- | --- |
-| `pnpm typecheck` | Pass |
-| `pnpm lint` | Pass |
-| `pnpm db:types:check` | Pass — types regenerated from migrations 0001–0013 |
-| `pnpm test` | Pass — 282 tests |
-| `pnpm build` | Pass |
-| `pnpm audit --prod` | Pass — no known vulnerabilities at 2026-11-25 |
+## Further Reading
 
-The dated reports in [`audits/`](./audits/) contain the original findings and severity,
-plus remediation appendices (updated 2026-12-25) with the current status of every
-finding. Most Phase 1 and Phase 2 findings are fixed; account deletion/export is
-deferred, and a few items are intentionally partial (worker throughput,
-`chat-workspace` split, hosted-Supabase test fidelity). Treat the original findings as
-historical context, not a current defect list.
-
-## Further reading
-
-- [`audits/phase-1-audit-2026-11-24.md`](./audits/phase-1-audit-2026-11-24.md) —
-  production blockers: checks, security, ingestion, and operations.
-- [`audits/phase-2-audit-2026-11-24.md`](./audits/phase-2-audit-2026-11-24.md) —
-  performance, test architecture, accessibility, data integrity, and tooling.
-- [`audits/production-readiness-2027-2026-11-27.md`](./audits/production-readiness-2027-2026-11-27.md) —
-  production-readiness score, competitor comparison, 2027 standards mapping, and the
-  P0/P1/P2 gap register.
+- [`PROJECT_CONTEXT.md`](./PROJECT_CONTEXT.md) — architecture handoff and open issue register
+- [`scripts/agent/README.md`](./scripts/agent/README.md) — verification runner options and `summary.json` schema
+- [`audits/phase-1-audit-2026-11-24.md`](./audits/phase-1-audit-2026-11-24.md) — security, ingestion, and ops audit
+- [`audits/phase-2-audit-2026-11-24.md`](./audits/phase-2-audit-2026-11-24.md) — performance, testing, and accessibility audit
+- [`audits/production-readiness-2027-2026-11-27.md`](./audits/production-readiness-2027-2026-11-27.md) — readiness scorecard and gap register

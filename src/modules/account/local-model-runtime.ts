@@ -147,7 +147,13 @@ async function generateAnthropic(
     },
     body: JSON.stringify({
       model,
-      system: SYSTEM_PROMPT,
+      system: [
+        {
+          type: "text",
+          text: SYSTEM_PROMPT,
+          cache_control: { type: "ephemeral" },
+        },
+      ],
       max_tokens: settings?.maxTokens ?? 2048,
       temperature: settings?.temperature ?? 0.2,
       messages: [

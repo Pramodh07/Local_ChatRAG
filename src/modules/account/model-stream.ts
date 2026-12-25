@@ -24,6 +24,8 @@ export function estimateStreamTokens(text: string): number {
 export type StreamStats = {
   inputTokens: number;
   outputTokens: number;
+  cacheReadInputTokens?: number;
+  cacheCreationInputTokens?: number;
 };
 
 export type StreamLocalModelInput = {
@@ -164,7 +166,13 @@ async function* streamAnthropic(
     body: JSON.stringify({
       model,
       stream: true,
-      system: systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
+      system: [
+        {
+          type: "text",
+          text: systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
+          cache_control: { type: "ephemeral" },
+        },
+      ],
       max_tokens: settings?.maxTokens ?? 2048,
       temperature: settings?.temperature ?? 0.2,
       messages: [
@@ -190,7 +198,12 @@ async function* streamAnthropic(
     }
     if (event.type === "message_start") {
       const messageStart = isRecord(event.message) ? event.message : {};
-      stats.inputTokens = readCount(isRecord(messageStart.usage) ? messageStart.usage.input_tokens : undefined);
+      const usage = isRecord(messageStart.usage) ? messageStart.usage : {};
+      stats.inputTokens = readCount(usage.input_tokens);
+      const cacheRead = readCount(usage.cache_read_input_tokens);
+      const cacheWrite = readCount(usage.cache_creation_input_tokens);
+      if (cacheRead) stats.cacheReadInputTokens = cacheRead;
+      if (cacheWrite) stats.cacheCreationInputTokens = cacheWrite;
     }
     if (event.type === "message_delta") {
       const usage = isRecord(event.usage) ? event.usage : {};

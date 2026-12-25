@@ -24,7 +24,11 @@ export {
 export {
   MODEL_CATALOGUE,
   PROVIDER_NAMES,
+  LIGHTWEIGHT_MODELS,
   isCatalogueModel,
   getModelPricing,
+  classifyQueryTask,
+  routeModelForTask,
   estimateModelCostUsd,
 } from "./model-catalogue";
+export type { ModelTask, TokenCacheUsage } from "./model-catalogue";

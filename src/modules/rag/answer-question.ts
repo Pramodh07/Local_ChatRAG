@@ -33,9 +33,10 @@ export function extractCitedSources(
 ): ChatResponse["citations"] {
   if (allCitations.length === 0) return [];
   const citedIds = new Set<number>();
-  const pattern = /\[(\d+)\](?:\(#cite-\d+\))?/g;
+  const pattern = /\[(\d+)\](?:\(#cite-(\d+)\))?/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(answer)) !== null) {
+    if (match[2] && match[2] !== match[1]) continue;
     const id = Number(match[1]);
     if (id > 0 && id <= allCitations.length) {
       citedIds.add(id);

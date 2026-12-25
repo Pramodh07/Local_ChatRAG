@@ -32,4 +32,10 @@ describe("extractCitedSources", () => {
     const result = extractCitedSources(answer, dummyCitations);
     expect(result).toEqual([]);
   });
+
+  it("ignores mismatched citation links where label and anchor differ", () => {
+    const answer = "Mismatched [1](#cite-99) and valid [2](#cite-2).";
+    const result = extractCitedSources(answer, dummyCitations);
+    expect(result.map((c) => c.id)).toEqual([2]);
+  });
 });

@@ -161,6 +161,13 @@ function createNdjsonStream(context: StreamContext, request: Request): ReadableS
               model,
               stats.inputTokens,
               stats.outputTokens,
+              undefined,
+              stats.cacheReadInputTokens || stats.cacheCreationInputTokens
+                ? {
+                    cacheReadInputTokens: stats.cacheReadInputTokens,
+                    cacheCreationInputTokens: stats.cacheCreationInputTokens,
+                  }
+                : undefined,
             ),
           },
         });

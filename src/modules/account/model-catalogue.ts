@@ -29,17 +29,64 @@ export function getModelPricing(
   };
 }
 
+export type ModelTask = "lightweight" | "classification" | "standard";
+
+export type TokenCacheUsage = {
+  cacheReadInputTokens?: number;
+  cacheCreationInputTokens?: number;
+};
+
+/** Economy tier models already defined in MODEL_CATALOGUE (up to 20x cheaper). */
+export const LIGHTWEIGHT_MODELS: Partial<Record<ModelProvider, string>> = {
+  openai: "gpt-6-luna",
+  anthropic: "claude-haiku-5-5",
+};
+
+/**
+ * Zero-cost heuristic router that avoids paying an extra LLM call to classify queries.
+ * Keeps `standard` for analytical/multi-part/long prompts and routes short lookups to economy models.
+ */
+export function classifyQueryTask(query: string): ModelTask {
+  const normalized = query.trim();
+  if (!normalized) return "lightweight";
+  if (
+    normalized.length <= 160 &&
+    !normalized.includes("\n") &&
+    !/\b(analy[sz]e|compare|contrast|debug|design|explain|implement|refactor|summarize|why|how does)\b/i.test(
+      normalized,
+    )
+  ) {
+    return "lightweight";
+  }
+  return "standard";
+}
+
+export function routeModelForTask(
+  provider: ModelProvider,
+  preferredModel: string,
+  task: ModelTask,
+): string {
+  if (task === "standard") return preferredModel;
+  return LIGHTWEIGHT_MODELS[provider] ?? preferredModel;
+}
+
 export function estimateModelCostUsd(
   provider: ModelProvider,
   model: string,
   inputTokens: number,
   outputTokens: number,
   date = new Date(),
+  cache?: TokenCacheUsage,
 ): number | null {
   const pricing = getModelPricing(provider, model, date);
   if (!pricing) return null;
+  const cacheReadTokens = cache?.cacheReadInputTokens ?? 0;
+  const cacheCreationTokens = cache?.cacheCreationInputTokens ?? 0;
   return (
-    (inputTokens * pricing.inputUsdPerMillion + outputTokens * pricing.outputUsdPerMillion) /
+    (inputTokens * pricing.inputUsdPerMillion +
+      cacheReadTokens * pricing.inputUsdPerMillion * 0.1 +
+      cacheCreationTokens * pricing.inputUsdPerMillion * 1.25 +
+      outputTokens * pricing.outputUsdPerMillion) /
     1_000_000
   );
 }

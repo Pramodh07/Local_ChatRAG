@@ -104,7 +104,7 @@ describe("streamLocalModelAnswer", () => {
       sseResponse(
         [
           "event: message_start",
-          'data: {"type":"message_start","message":{"usage":{"input_tokens":7}}}',
+          'data: {"type":"message_start","message":{"usage":{"input_tokens":7,"cache_read_input_tokens":1200,"cache_creation_input_tokens":300}}}',
           "",
           "event: content_block_delta",
           'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello "}}',
@@ -132,7 +132,12 @@ describe("streamLocalModelAnswer", () => {
     );
 
     expect(texts).toEqual(["Hello ", "world"]);
-    expect(stats).toEqual({ inputTokens: 7, outputTokens: 5 });
+    expect(stats).toEqual({
+      inputTokens: 7,
+      outputTokens: 5,
+      cacheReadInputTokens: 1200,
+      cacheCreationInputTokens: 300,
+    });
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.anthropic.com/v1/messages",
       expect.objectContaining({
@@ -140,6 +145,10 @@ describe("streamLocalModelAnswer", () => {
         headers: expect.objectContaining({ "x-api-key": "anthropic-key" }),
       }),
     );
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).system).toEqual([
+      expect.objectContaining({ type: "text", cache_control: { type: "ephemeral" } }),
+    ]);
   });
 
   it("parses Gemini SSE events with a custom system prompt and GEMINI_API_KEY fallback", async () => {
