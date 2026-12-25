@@ -55,7 +55,7 @@ function createConversation(): Conversation {
 }
 
 function isDesktopViewport() {
-  return typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches;
+  return typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches;
 }
 
 export function ChatWorkspace({
@@ -888,11 +888,11 @@ export function ChatWorkspace({
       {sidebarOpen && (
         <>
           <div
-            className="animate-overlay fixed inset-0 z-30 bg-[color-mix(in_srgb,var(--ink)_26%,transparent)] xl:hidden"
+            className="animate-overlay fixed inset-0 z-30 bg-[color-mix(in_srgb,var(--ink)_26%,transparent)] lg:hidden"
             onClick={handleCloseSidebar}
             aria-hidden="true"
           />
-          <div className="fixed inset-y-0 left-0 z-40 w-[260px] animate-panel xl:static xl:z-auto xl:h-full xl:w-[260px] xl:animate-none">
+          <div className="fixed inset-y-0 left-0 z-40 w-[260px] animate-panel lg:static lg:z-auto lg:h-full lg:w-[260px] lg:animate-none">
             <ChatSidebar
               conversations={conversations}
               activeConversationId={active.id}

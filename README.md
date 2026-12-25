@@ -180,6 +180,30 @@ On macOS or Linux, copy the environment file with:
 cp .env.example .env.local
 ```
 
+### Run with Docker
+
+Docker Desktop with Compose is supported for local development. From the project root:
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+Open [http://localhost:3000](http://localhost:3000). The default Compose configuration
+uses local authentication and persistent Docker volumes for dependencies, build output,
+and `.local-data`. An optional `.env.local` file is passed into the container; add a
+server-side provider key there to enable chat. Ollama running on the host is reachable
+at `http://host.docker.internal:11434` by default.
+
+Stop the app without deleting local data:
+
+```powershell
+docker compose down
+```
+
+To delete the app's local database and dependency/build volumes as well, run
+`docker compose down --volumes`.
+
 Open [http://localhost:3000](http://localhost:3000). The example environment selects
 local authentication. Create a local account, then configure a provider and model under
 **Account → Models**.
@@ -283,6 +307,7 @@ Apply the migrations in order. They are idempotent where practical, but order ma
 | [`0010_worker_grants_and_bucket_privacy.sql`](./supabase/migrations/0010_worker_grants_and_bucket_privacy.sql) | Explicit service-role table grants, service-role-only worker RPCs, private upload bucket |
 | [`0011_ingestion_lease_heartbeat.sql`](./supabase/migrations/0011_ingestion_lease_heartbeat.sql) | Service-role lease renewal RPC for long-running jobs |
 | [`0012_ingestion_worker_schedule.sql`](./supabase/migrations/0012_ingestion_worker_schedule.sql) | Self-applies the pg_cron schedule when Vault secrets are configured |
+| [`0013_ingestion_worker_schedule_fix.sql`](./supabase/migrations/0013_ingestion_worker_schedule_fix.sql) | Corrected append-only schedule guard that requires both Vault secrets independently |
 
 Choose one of these methods:
 
@@ -425,7 +450,7 @@ src/
 └── proxy.ts                  # Supabase session refresh
 
 supabase/
-├── migrations/               # Ordered shared database migrations (0001–0012)
+├── migrations/               # Ordered shared database migrations (0001–0013)
 └── schedules/                # pg_cron/pg_net ingestion worker schedule
 
 db/
@@ -521,7 +546,7 @@ work is product and operational hardening rather than a broken build.
 | --- | --- |
 | `pnpm typecheck` | Pass |
 | `pnpm lint` | Pass |
-| `pnpm db:types:check` | Pass — types regenerated from migrations 0001–0012 |
+| `pnpm db:types:check` | Pass — types regenerated from migrations 0001–0013 |
 | `pnpm test` | Pass — 259 tests |
 | `pnpm build` | Pass |
 | `pnpm audit --prod` | Pass — no known vulnerabilities at 2026-11-25 |

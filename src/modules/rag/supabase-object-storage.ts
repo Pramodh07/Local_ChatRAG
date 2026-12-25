@@ -34,8 +34,8 @@ function isAlreadyExists(error: { message?: string; statusCode?: string }): bool
  */
 export function createSupabaseObjectStorage(
   supabase: SupabaseClient<Database>,
-  bucket = documentBucketName(),
 ): ObjectStorage {
+  const bucket = documentBucketName();
   return {
     async put(key, data, contentType) {
       assertSafeStorageKey(key);

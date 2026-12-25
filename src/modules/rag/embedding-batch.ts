@@ -7,10 +7,10 @@ export type EmbeddingBatchClient = {
   create(inputs: string[]): Promise<number[][]>;
 };
 
-export function createOpenAIEmbeddingBatchClient(apiKey?: string): EmbeddingBatchClient {
+export function createOpenAIEmbeddingBatchClient(): EmbeddingBatchClient {
   return {
     async create(inputs) {
-      const response = await getOpenAI(apiKey).embeddings.create({
+      const response = await getOpenAI().embeddings.create({
         model: EMBEDDING_MODEL,
         input: inputs,
       });

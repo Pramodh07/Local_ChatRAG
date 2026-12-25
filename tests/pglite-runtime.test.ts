@@ -52,7 +52,7 @@ describe("embedded local PostgreSQL runtime", () => {
     const result = await applyLocalMigrations(db, MIGRATION_DIRECTORIES);
 
     expect(result.applied).toEqual([]);
-    expect(result.skipped).toHaveLength(13);
+    expect(result.skipped).toHaveLength(14);
 
     const migrations = await db.query<{ name: string }>(
       "select name from local.schema_migrations order by name",
@@ -71,6 +71,7 @@ describe("embedded local PostgreSQL runtime", () => {
       "shared/0010_worker_grants_and_bucket_privacy.sql",
       "shared/0011_ingestion_lease_heartbeat.sql",
       "shared/0012_ingestion_worker_schedule.sql",
+      "shared/0013_ingestion_worker_schedule_fix.sql",
     ]);
   });
 

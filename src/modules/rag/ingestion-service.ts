@@ -50,7 +50,7 @@ const LEASE_HEARTBEAT_MS = 15_000;
 type IngestDependencies = {
   createRepository: (supabase: SupabaseClient<Database>) => RagRepository;
   createStorage: (supabase: SupabaseClient<Database>) => ObjectStorage;
-  createEmbeddings: (apiKey?: string) => EmbeddingBatchClient;
+  createEmbeddings: () => EmbeddingBatchClient;
   newId: () => string;
   workerId: () => string;
 };
@@ -66,7 +66,6 @@ export type UploadDocumentInput = {
 export type ProcessJobsInput = {
   ownerId?: string;
   supabase: SupabaseClient<Database>;
-  apiKey?: string;
   limit?: number;
 };
 
@@ -324,12 +323,11 @@ export function createIngestionService(
 
     async processJobs({
       supabase,
-      apiKey,
       limit = 3,
     }: ProcessJobsInput): Promise<ProcessResult> {
       const repository = dependencies.createRepository(supabase);
       const storage = dependencies.createStorage(supabase);
-      const embeddings = dependencies.createEmbeddings(apiKey);
+      const embeddings = dependencies.createEmbeddings();
       const jobs = await repository.claimJobs(
         dependencies.workerId(),
         Math.min(Math.max(limit, 1), 5),

@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   MIGRATIONS_DIR,
   TestDatabase,
@@ -30,6 +32,7 @@ describe("database migrations", () => {
       "0010_worker_grants_and_bucket_privacy.sql",
       "0011_ingestion_lease_heartbeat.sql",
       "0012_ingestion_worker_schedule.sql",
+      "0013_ingestion_worker_schedule_fix.sql",
     ]);
     expect(MIGRATIONS_DIR).toMatch(/supabase[\\/]migrations$/);
   });
@@ -43,6 +46,16 @@ describe("database migrations", () => {
     );
 
     expect(extensions).toEqual([{ extname: "vector", schema: "extensions" }]);
+  });
+
+  it("requires both ingestion worker Vault secrets independently", () => {
+    const migration = readFileSync(
+      join(MIGRATIONS_DIR, "0013_ingestion_worker_schedule_fix.sql"),
+      "utf8",
+    );
+
+    expect(migration).toContain("where name = 'atlas_ingestion_worker_url'");
+    expect(migration).toContain("where name = 'atlas_ingestion_worker_secret'");
   });
 
   it("creates every expected table", async () => {

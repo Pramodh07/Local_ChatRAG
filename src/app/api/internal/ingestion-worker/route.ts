@@ -40,7 +40,6 @@ export async function POST(request: Request) {
 
     const result = await documentService.processJobs({
       supabase: createSupabaseServiceClient(),
-      apiKey,
       limit: 1,
     });
     return jsonOk(result);

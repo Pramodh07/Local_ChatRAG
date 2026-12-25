@@ -36,7 +36,7 @@ pnpm 11 · Node ≥ 24 (`@types/node` ^24, resolved 24.19.4).
 | RAG | `src/modules/rag/` | `upload-request.ts`, `document-processing.ts`, `ingestion-service.ts` (15 s lease heartbeat), `rag-repository.ts` (`renewLease`), `answer-question.ts`, `supabase-object-storage.ts` (fixed bucket) |
 | Account | `src/modules/account/` | `model-options.ts` (client-safe catalogue), `model-catalogue.ts` (re-export + pricing), `model-stream.ts` (server-key streaming), `local-model-runtime.ts`, `provider-connection.ts`, read-only `provider-api-key-section.tsx`, `account-models-section.tsx`, `usage.ts` |
 | Shared | `src/modules/shared/` | `lib/errors.ts`, `lib/api-response.ts`, `lib/logger.ts`, `lib/json-store.ts`, `integrations/api-rate-limit.ts`, `integrations/pglite-*.ts`, `integrations/database.generated.ts` (incl. `renew_ingestion_lease`); `lib/provider-api-key.ts` **deleted** |
-| Database | `supabase/migrations/0001–0012.sql`, `supabase/schedules/ingestion-worker.sql` (fallback), `db/local-migrations/0001_local_store.sql` | Schema, RLS, RPCs, self-applying worker schedule, local bootstrap |
+| Database | `supabase/migrations/0001–0013.sql`, `supabase/schedules/ingestion-worker.sql` (fallback), `db/local-migrations/0001_local_store.sql` | Schema, RLS, RPCs, self-applying worker schedule, local bootstrap |
 | Tests | `tests/` | **259 tests / 0 failed across 99 files**; `.test.ts` + jsdom `.test.tsx`; component tests: `provider-api-key-section`, `chat-a11y`; `tests/db/harness.ts` documents PGlite-vs-hosted fidelity gap |
 | Tooling | `scripts/`, `.github/workflows/`, `.github/dependabot.yml`, `vitest.config.mts`, `eslint.config.mjs` | DB type generator, local importer, agent verify runner, CI + migrations + weekly dependency updates |
 
@@ -116,6 +116,9 @@ with `useMemo` for `latestCitations` and an extracted `lastMessageContent`.
 
 ## 5. Running & verifying
 
+Docker development setup: `docker compose up --build -d` from the project root; local
+data, dependencies, and Next build output use persistent Docker volumes.
+
 ```powershell
 pnpm install
 Copy-Item .env.example .env.local
@@ -132,7 +135,7 @@ the request body with local preference `atlas-chat-model-preference`; the bucket
 configurable. CI: `ci.yml` runs `pnpm audit --prod --audit-level high` then `pnpm check`;
 `dependabot.yml` does weekly npm/Actions updates; `migrations.yml` pushes to `main` migrate
 **staging only** (production needs manual `workflow_dispatch` + environment approval).
-`README.md` mirrors the green status and lists migrations 0001–0012.
+`README.md` mirrors the green status and lists migrations 0001–0013.
 
 ## 6. Current status — green baseline (verified 2026-11-27)
 
@@ -183,7 +186,8 @@ maps every finding to its status and evidence; the original bodies are historica
   `src/modules/rag/rag-repository.ts`
 - Queue RPC semantics: `supabase/migrations/0007_durable_ingestion.sql`,
   `0009_incremental_chat_and_worker.sql`, `0010_worker_grants_and_bucket_privacy.sql`,
-  `0011_ingestion_lease_heartbeat.sql`, `0012_ingestion_worker_schedule.sql`
+  `0011_ingestion_lease_heartbeat.sql`, `0012_ingestion_worker_schedule.sql`,
+  `0013_ingestion_worker_schedule_fix.sql`
 - Worker endpoint: `src/app/api/internal/ingestion-worker/route.ts`
 - DB type generator: `scripts/generate-db-types.mjs`
 - Security headers / liveness: `next.config.ts`, `src/app/api/health/route.ts`
