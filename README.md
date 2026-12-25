@@ -12,7 +12,7 @@ Owner-scoped retrieval-augmented generation (RAG), durable document ingestion, m
   <a href="https://www.typescriptlang.org"><img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white"></a>
   <a href="https://tailwindcss.com"><img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white"></a>
   <a href="https://supabase.com"><img alt="Supabase" src="https://img.shields.io/badge/Supabase-Postgres_%2B_RLS-3FCF8E?style=flat-square&logo=supabase&logoColor=white"></a>
-  <img alt="Node >=24" src="https://img.shields.io/badge/Node-%E2%89%A524-339933?style=flat-square&logo=node.js&logoColor=white">
+  <img alt="Node &gt;=24" src="https://img.shields.io/badge/Node-%3E%3D24-339933?style=flat-square&logo=nodedotjs&logoColor=white">
   <img alt="Status: Pre-release" src="https://img.shields.io/badge/Status-Pre--release-F59E0B?style=flat-square">
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-64748B?style=flat-square"></a>
 </p>
